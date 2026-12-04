@@ -6,11 +6,23 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -300,20 +312,53 @@ private fun Library(
         onSeriesEdit = { id -> push(Route.SeriesEditor(id)) },
     )
 
-    BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+    // Back follows the finger: the page shrinks a little as the gesture goes, then the one under it fades in.
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = stack.size > 1) { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            if (stack.size > 1) stack.removeAt(stack.lastIndex)
+        } finally {
+            backProgress = 0f
+        }
+    }
 
     val top = stack.last()
     val showNav = top == Route.Home || tabOf(top) != null
     val peek = remember { BookPeek() }
     // A book's details close when the page under them changes.
     LaunchedEffect(top) { peek.bookId = null }
-    Box(Modifier.fillMaxSize()) {
+    // Black behind everything, as in Quartz Lore: library pages are rounded cards on it. Sizes
+    // follow Tim's mockups, scaled to this screen.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink)) {
+    val scale = designScale(maxWidth.value, maxHeight.value)
     CompositionLocalProvider(
-        LocalBottomBarSpace provides if (showNav) BOTTOM_BAR_SPACE else 0.dp,
+        LocalScale provides scale,
+        LocalBottomBarSpace provides if (showNav) (BOTTOM_BAR_SPACE_U * scale).dp else 0.dp,
         LocalBookPeek provides peek,
         LocalLibraryState provides state,
     ) {
-    when (val route = top) {
+    AnimatedContent(
+        targetState = top,
+        modifier = Modifier.graphicsLayer {
+            val shrink = 1f - 0.08f * backProgress
+            scaleX = shrink
+            scaleY = shrink
+            alpha = 1f - 0.3f * backProgress
+        },
+        transitionSpec = {
+            // A page opened over another grows in; going back, the page leaving shrinks away.
+            if (initialState in stack) {
+                (fadeIn(tween(280, delayMillis = 60)) + scaleIn(tween(340), initialScale = 0.95f))
+                    .togetherWith(fadeOut(tween(180)))
+            } else {
+                fadeIn(tween(280, delayMillis = 60))
+                    .togetherWith(fadeOut(tween(180)) + scaleOut(tween(280), targetScale = 0.95f))
+            }
+        },
+        label = "page",
+    ) { shown ->
+    when (val route = shown) {
         Route.Home -> HomeScreen(
             state = state,
             header = header,
@@ -325,19 +370,19 @@ private fun Library(
             onGoals = { push(Route.Goals) },
             onAchievements = { push(Route.Achievements) },
         )
-        is Route.ShelfPages -> ShelfPager(
-            state,
-            route.shelfId,
-            header,
-            actions,
-            onEditStyle = { push(Route.ThemeEditor(it)) },
-            onPageSettings = { push(Route.PageSettings(it, null)) },
-            onChooseBooks = { push(Route.ShelfMaker(it)) },
-        ) { id ->
-            val index = stack.lastIndex
-            if (index >= 0 && stack[index] is Route.ShelfPages && stack[index] != Route.ShelfPages(id)) {
-                stack[index] = Route.ShelfPages(id)
-            }
+        is Route.ShelfPages -> if (state.shelf(route.shelfId) != null) {
+            ShelfPage(
+                state,
+                route.shelfId,
+                header,
+                actions,
+                onEditStyle = { push(Route.ThemeEditor(it)) },
+                onPageSettings = { push(Route.PageSettings(it, null)) },
+                onChooseBooks = { push(Route.ShelfMaker(it)) },
+            )
+        } else {
+            // The shelf was deleted while open.
+            LaunchedEffect(route) { stack.remove(route) }
         }
         Route.RecentlyRead -> SystemList("Recently Read", state.recentlyRead, state, header, actions, keepOrder = true)
         Route.ReadList -> SystemList("Read List", state.readList, state, header, actions, keepOrder = true)
@@ -417,6 +462,7 @@ private fun Library(
                     series,
                     state.books.filter { it.seriesId == series.id },
                     theme,
+                    state,
                     header,
                     actions,
                     onPageSettings = { push(Route.PageSettings(null, series.id)) },
@@ -459,10 +505,8 @@ private fun Library(
         is Route.Reader -> BookReader(route.book, repository)
     }
     }
-    val homeTheme = state.homeTheme
-    if (showNav && homeTheme != null) {
-        BottomNav(homeTheme.header, tabOf(top), ::openTab, Modifier.align(Alignment.BottomCenter))
-    }
+    if (showNav && state.homeTheme != null) {
+        BottomNav(tabOf(top), ::openTab, Modifier.align(Alignment.BottomCenter))
     }
 
     val peeking = peek.bookId?.let { state.book(it) }
@@ -471,6 +515,8 @@ private fun Library(
     } else if (peek.bookId != null) {
         // The book went away while its details were up, so they don't come back on their own.
         SideEffect { peek.bookId = null }
+    }
+    }
     }
 
     if (chooser) {
@@ -531,7 +577,7 @@ private fun SystemList(
     } else {
         shelfItems(books, SortOrder.Title, false, state)
     }
-    ListPage(title, theme, items, header, actions)
+    ListPage(title, theme, items.map { (it as ShelfItem.Single).book }, state, header, actions)
 }
 
 @Composable

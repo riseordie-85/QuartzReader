@@ -62,7 +62,7 @@ fun fontFamily(name: String): FontFamily = when (name) {
 private fun Fill.imageName() = (this as? ImageFill)?.name
 
 /** Repeats an image at the chosen size. */
-private fun tileBrush(image: ImageBitmap, scale: Float) = object : ShaderBrush() {
+internal fun tileBrush(image: ImageBitmap, scale: Float) = object : ShaderBrush() {
     override fun createShader(size: Size): Shader =
         ImageShader(image, TileMode.Repeated, TileMode.Repeated).apply {
             setLocalMatrix(Matrix().apply { setScale(scale, scale) })

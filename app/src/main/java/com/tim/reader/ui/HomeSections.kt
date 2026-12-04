@@ -59,6 +59,7 @@ import kotlinx.coroutines.withContext
 enum class HomeSection(val key: String, val label: String, val isStats: Boolean = false) {
     // Goals load their own history, so they don't need the stats worked out.
     Goals("goals", "Goals"),
+    CurrentlyReading("current", "Currently Reading"),
     RecentlyRead("recent", "Recently Read"),
     ReadList("readList", "Read List"),
     ShelfButtons("shelves", "Shelf buttons"),
@@ -81,6 +82,7 @@ const val SHELF_SECTION = "shelf:"
 fun homeSections(state: LibraryState): List<String> {
     val chosen = DeviceSettings.homeSections ?: listOf(
         HomeSection.Goals,
+        HomeSection.CurrentlyReading,
         HomeSection.RecentlyRead,
         HomeSection.ReadList,
         HomeSection.ReadingDays,

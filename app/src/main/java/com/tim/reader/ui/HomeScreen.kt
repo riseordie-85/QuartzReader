@@ -6,6 +6,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.unit.Dp
+import com.tim.reader.theme.BarLook
+import com.tim.reader.theme.SolidFill
+import com.tim.reader.theme.Surface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -56,7 +64,9 @@ import com.tim.reader.data.ViewMode
 import com.tim.reader.data.shelfItems
 import com.tim.reader.library.DeviceSettings
 import com.tim.reader.theme.ButtonLook
+import com.tim.reader.theme.ShelfStyle
 import com.tim.reader.theme.ShelfTheme
+import com.tim.reader.theme.look
 import com.tim.reader.theme.ThemedBackground
 import com.tim.reader.theme.ThemedText
 import com.tim.reader.theme.cornerShape
@@ -83,15 +93,11 @@ fun HomeScreen(
     onAchievements: () -> Unit = {},
 ) {
     val theme = state.homeTheme ?: return
-    val chosenColumns = DeviceSettings.booksPerRow(booksPerRowKey("home", ViewMode.Shelf))
-    ThemedBackground(theme.background, Modifier.fillMaxSize()) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
+    val style = theme.look
+    QuartzFrame(style, header) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             if (maxWidth >= TWO_PANE_WIDTH && DeviceSettings.splitView) {
-                val paneWidth = maxWidth.value / 2
+                val paneWidth = maxWidth / 2
                 val selection = remember { CoverSelection() }
                 ClosePeekInSplitView()
                 // Every title Home can show is on the right, so any tile can bring up its cover.
@@ -101,65 +107,48 @@ fun HomeScreen(
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         CompositionLocalProvider(LocalCoverSelection provides selection) {
-                            HomeList(state, theme, chosenColumns ?: columnsFor(paneWidth), header, actions, onRecentlyRead, onReadList, onShelf, onStats, onGoals, onAchievements)
+                            HomeList(state, style, paneWidth, actions, onRecentlyRead, onReadList, onShelf, onGoals, onAchievements)
                         }
                     }
                     Box(Modifier.weight(1f)) {
-                        CoverPager(covers, theme, actions, selection)
+                        CoverPager(covers, style, actions, selection)
                     }
                 }
             } else {
-                HomeList(state, theme, chosenColumns ?: columnsFor(maxWidth.value), header, actions, onRecentlyRead, onReadList, onShelf, onStats, onGoals, onAchievements)
+                HomeList(state, style, maxWidth, actions, onRecentlyRead, onReadList, onShelf, onGoals, onAchievements)
             }
         }
     }
 }
 
-@Composable
-private fun SectionTitle(text: String, theme: ShelfTheme, modifier: Modifier = Modifier, end: @Composable () -> Unit) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedText(text, theme.title, Modifier.weight(1f))
-        end()
-    }
-}
-
-@Composable
-private fun EmptyRow(text: String, theme: ShelfTheme, columns: Int, actions: BookActions) {
-    Column {
-        Text(
-            text = text,
-            color = Color(theme.title.color).copy(alpha = 0.7f),
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-        )
-        ShelfRow(emptyList(), columns, theme, actions)
-    }
-}
+/** The style's widgets as a card look, for the stats and goals cards that still take one. */
+fun ShelfStyle.cardBar(): BarLook = BarLook(
+    fill = SolidFill(widget),
+    cornerDp = 13f,
+    textColor = widgetText,
+    iconColor = widgetText,
+)
 
 @Composable
 private fun HomeList(
     state: LibraryState,
-    theme: ShelfTheme,
-    columns: Int,
-    header: HeaderActions,
+    style: ShelfStyle,
+    width: Dp,
     actions: BookActions,
     onRecentlyRead: () -> Unit,
     onReadList: () -> Unit,
     onShelf: (String) -> Unit,
-    onStats: () -> Unit,
     onGoals: () -> Unit,
     onAchievements: () -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = editing) { editing = false }
     val sections = homeSections(state)
-    val card = theme.cardLook
+    val card = style.cardBar()
     val homeStats = rememberHomeStats(state, sections.any { HomeSection.of(it)?.isStats == true })
-    val controls = Color(theme.controls.color)
+    val columns = coverColumns(width.value - 2 * 16 * LocalScale.current, LocalScale.current)
+    val ink = Color(style.widgetText)
+    val bottom = LocalBottomBarSpace.current
 
     // Holding a section's title, or any empty part of Home, opens edit mode. Books and buttons
     // take their own presses first, and a scroll cancels the hold, so neither opens it.
@@ -175,98 +164,127 @@ private fun HomeList(
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize().then(holdToEdit), horizontalAlignment = Alignment.CenterHorizontally) {
-        item { LibraryHeader(theme.header, header) }
+    @Composable
+    fun Hint(text: String) {
+        Text(text, style = qz(36, FontWeight.Normal, ink.copy(alpha = 0.7f)), modifier = Modifier.padding(horizontal = 12.u, vertical = 18.u))
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().then(holdToEdit),
+        contentPadding = PaddingValues(top = 22.u, bottom = 24.u + bottom),
+        verticalArrangement = Arrangement.spacedBy(24.u),
+    ) {
         if (editing) {
-            item { HomeEditor(state, card) { editing = false } }
-        } else {
-            sections.forEach { key ->
-                val shelfId = key.removePrefix(SHELF_SECTION).takeIf { key.startsWith(SHELF_SECTION) }
-                when {
-                    shelfId != null -> state.shelf(shelfId)?.let { shelf ->
-                        val books = shelfItems(state.booksOn(shelf.id), shelf.sort, shelf.groupSeries, state).take(columns)
-                        item(key = key + ":title") {
-                            SectionTitle(shelf.name, theme) {
-                                GlyphButton(Glyph.Grid, controls, "Open ${shelf.name}", iconSize = 26.dp, outline = theme.controls.stroke) {
-                                    onShelf(shelf.id)
-                                }
-                            }
+            item(key = "editor") { HomeEditor(state, card) { editing = false } }
+            return@LazyColumn
+        }
+        sections.forEachIndexed { order, key ->
+            val shelfId = key.removePrefix(SHELF_SECTION).takeIf { key.startsWith(SHELF_SECTION) }
+            when {
+                shelfId != null -> state.shelf(shelfId)?.let { shelf ->
+                    val books = shelfItems(state.booksOn(shelf.id), shelf.sort, shelf.groupSeries, state).take(columns)
+                    item(key = key) {
+                        Widget(style, Modifier.easeIn(order).animateItem()) {
+                            SectionPill(shelf.name, style.section, trailing = "View All") { onShelf(shelf.id) }
+                            if (books.isEmpty()) Hint("No books on this shelf yet") else CoverRow(books, columns, actions)
                         }
-                        item(key = key) {
-                            if (books.isEmpty()) EmptyRow("No books on this shelf yet", theme, columns, actions) else ShelfRow(books, columns, theme, actions)
-                        }
-                    }
-                    else -> when (HomeSection.of(key)) {
-                        HomeSection.Goals -> item(key = key) { HomeGoalsStrip(state, card, onGoals) }
-                        HomeSection.RecentlyRead -> {
-                            val recent = state.recentlyRead.take(columns).map { ShelfItem.Single(it) }
-                            item(key = key + ":title") {
-                                SectionTitle("Recently Read", theme) {
-                                    GlyphButton(Glyph.Grid, controls, "Open Recently Read", iconSize = 26.dp, outline = theme.controls.stroke, onClick = onRecentlyRead)
-                                }
-                            }
-                            item(key = key) {
-                                if (recent.isEmpty()) {
-                                    val hint = if (state.books.isEmpty()) "Tap the import button to add your first book" else "Books you open appear here"
-                                    EmptyRow(hint, theme, columns, actions)
-                                } else {
-                                    ShelfRow(recent, columns, theme, actions)
-                                }
-                            }
-                        }
-                        HomeSection.ReadList -> {
-                            val readList = state.readList.take(columns).map { ShelfItem.Single(it) }
-                            item(key = key + ":title") {
-                                SectionTitle("Read List", theme) { PillButton("View All", theme.controls, onReadList) }
-                            }
-                            item(key = key) {
-                                if (readList.isEmpty()) EmptyRow("Hold a book to add it here", theme, columns, actions) else ShelfRow(readList, columns, theme, actions)
-                            }
-                        }
-                        HomeSection.ShelfButtons -> items(state.shelves.chunked(2), key = { row -> "button:" + row.first().id }) { row ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                // Each button keeps its shelf's look, but takes Home's corners so they all match the header.
-                                row.forEach { shelf ->
-                                    val look = shelf.theme.button.copy(cornerDp = theme.header.cornerDp)
-                                    ShelfButton(shelf.name, look, Modifier.weight(1f)) { onShelf(shelf.id) }
-                                }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                        HomeSection.ReadingTime -> homeStats?.let { loaded -> item(key = key) { Summary(card, loaded.stats) } }
-                        HomeSection.Achievements -> homeStats?.let { loaded ->
-                            item(key = key) { AchievementsPanel(card, loaded.achievements, onAchievements) }
-                        }
-                        HomeSection.ReadingDays -> homeStats?.let { loaded -> item(key = key) { Calendar(card, loaded.stats) } }
-                        HomeSection.FinishedByType -> homeStats?.let { loaded -> item(key = key) { FinishedByType(card, loaded.stats) } }
-                        HomeSection.FinishedByWeekday -> homeStats?.let { loaded ->
-                            item(key = key) { FinishedByWeekday(card, loaded.stats, DeviceSettings.chartStartsSunday) }
-                        }
-                        HomeSection.FinishedThisYear -> homeStats?.let { loaded -> item(key = key) { FinishedByMonth(card, loaded.stats) } }
-                        null -> Unit
                     }
                 }
-            }
-            if (sections.isEmpty()) {
-                item {
-                    Text(
-                        "Home is empty. Hold here to add sections.",
-                        color = Color(theme.title.color).copy(alpha = 0.7f),
-                        modifier = Modifier.padding(24.dp),
-                    )
+                else -> when (HomeSection.of(key)) {
+                    HomeSection.CurrentlyReading -> currentlyReading(state.recentlyRead)?.let { book ->
+                        item(key = key) { CurrentlyReadingWidget(book, style, actions, Modifier.easeIn(order).animateItem()) }
+                    }
+                    HomeSection.Goals -> item(key = key) {
+                        Box(Modifier.easeIn(order).animateItem()) { HomeGoalsStrip(state, card, onGoals) }
+                    }
+                    HomeSection.RecentlyRead -> item(key = key) {
+                        val recent = state.recentlyRead.take(columns).map { ShelfItem.Single(it) }
+                        Widget(style, Modifier.easeIn(order).animateItem()) {
+                            SectionPill("Recently Read", style.section, trailing = "View All", onTrailing = onRecentlyRead)
+                            when {
+                                recent.isNotEmpty() -> CoverRow(recent, columns, actions)
+                                state.books.isEmpty() -> Hint("Tap the import button to add your first book")
+                                else -> Hint("Books you open appear here")
+                            }
+                        }
+                    }
+                    HomeSection.ReadList -> item(key = key) {
+                        val readList = state.readList.take(columns).map { ShelfItem.Single(it) }
+                        Widget(style, Modifier.easeIn(order).animateItem()) {
+                            SectionPill("Read List", style.section, trailing = "View All", onTrailing = onReadList)
+                            if (readList.isEmpty()) Hint("Hold a book to add it here") else CoverRow(readList, columns, actions)
+                        }
+                    }
+                    HomeSection.ShelfButtons -> if (state.shelves.isNotEmpty()) {
+                        item(key = key) {
+                            Widget(style, Modifier.easeIn(order).animateItem()) {
+                                state.shelves.chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(16.u)) {
+                                        row.forEach { shelf ->
+                                            ShelfButton(shelf.name, shelf.theme.look, style, Modifier.weight(1f)) { onShelf(shelf.id) }
+                                        }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HomeSection.ReadingTime -> homeStats?.let { loaded -> item(key = key) { Box(Modifier.easeIn(order)) { Summary(card, loaded.stats) } } }
+                    HomeSection.Achievements -> homeStats?.let { loaded ->
+                        item(key = key) { Box(Modifier.easeIn(order)) { AchievementsPanel(card, loaded.achievements, onAchievements) } }
+                    }
+                    HomeSection.ReadingDays -> homeStats?.let { loaded -> item(key = key) { Box(Modifier.easeIn(order)) { Calendar(card, loaded.stats) } } }
+                    HomeSection.FinishedByType -> homeStats?.let { loaded -> item(key = key) { Box(Modifier.easeIn(order)) { FinishedByType(card, loaded.stats) } } }
+                    HomeSection.FinishedByWeekday -> homeStats?.let { loaded ->
+                        item(key = key) { Box(Modifier.easeIn(order)) { FinishedByWeekday(card, loaded.stats, DeviceSettings.chartStartsSunday) } }
+                    }
+                    HomeSection.FinishedThisYear -> homeStats?.let { loaded -> item(key = key) { Box(Modifier.easeIn(order)) { FinishedByMonth(card, loaded.stats) } } }
+                    null -> Unit
                 }
             }
         }
-        item { Spacer(Modifier.height(12.dp)) }
-        item { BottomBarSpacer() }
+        if (sections.isEmpty()) {
+            item(key = "empty") {
+                Widget(style) { Hint("Home is empty. Hold here to add sections.") }
+            }
+        }
     }
 }
 
+/**
+ * A shelf's button on Home: its background picture when the shelf has one and shows it, otherwise
+ * the shelf's button colors. All of them take Home's shape so they line up.
+ */
+@Composable
+fun ShelfButton(name: String, shelf: ShelfStyle, home: ShelfStyle, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(32.u)
+    val picture = shelf.buttonImage && shelf.background.image != null
+    val surface = if (picture) shelf.background else Surface(shelf.button.fill)
+    val text = if (picture) Color(shelf.titleText) else Color(shelf.button.text)
+    SurfaceBox(
+        surface,
+        shape,
+        modifier
+            .height(96.u)
+            .bounceClick(label = name, onClick = onClick)
+            .quartzShadow(shape, 8.u),
+    ) {
+        Text(
+            name,
+            style = qz(44, FontWeight.Bold, text).copy(
+                // Words over a picture get a soft shadow so they read on any part of it.
+                shadow = if (picture) Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f) else null,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 20.u),
+        )
+    }
+}
+
+/** The 1.x shelf button, still used by the goals page and the style editor's preview until they're redone. */
 @Composable
 fun ShelfButton(name: String, look: ButtonLook, modifier: Modifier, onClick: () -> Unit) {
     val shape = cornerShape(look.cornerDp)
@@ -311,7 +329,7 @@ fun ShelfButton(name: String, look: ButtonLook, modifier: Modifier, onClick: () 
 
 /** Large covers to swipe through, in the right pane when unfolded. */
 @Composable
-fun CoverPager(items: List<ShelfItem>, theme: ShelfTheme, actions: BookActions, selection: CoverSelection) {
+fun CoverPager(items: List<ShelfItem>, style: ShelfStyle, actions: BookActions, selection: CoverSelection) {
     if (items.isEmpty()) return
     val pager = rememberPagerState { items.size }
     // True while a tap moves the pager, so the pages it passes don't take over the highlight.
@@ -347,7 +365,7 @@ fun CoverPager(items: List<ShelfItem>, theme: ShelfTheme, actions: BookActions, 
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 20.dp + bottom),
+                .padding(start = 24.u, end = 12.u, top = 22.u, bottom = 24.u + bottom),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -358,16 +376,15 @@ fun CoverPager(items: List<ShelfItem>, theme: ShelfTheme, actions: BookActions, 
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 // No fill, so the cover takes the largest size that fits and sits right on the details.
-                ShelfItemTile(item, theme.book, actions, inCoverPane = true)
+                CoverTile(item, actions, inCoverPane = true, showProgress = false)
             }
-            CoverInfoCard(
+            CoverInfoWidget(
                 item,
-                theme.cardLook,
+                style,
                 actions,
                 Modifier
-                    .padding(top = 20.dp)
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth(),
+                    .padding(top = 24.u)
+                    .widthIn(max = 480.dp),
             )
         }
     }
@@ -380,7 +397,7 @@ fun CoverPager(items: List<ShelfItem>, theme: ShelfTheme, actions: BookActions, 
 @Composable
 fun CoverSplit(
     items: List<ShelfItem>,
-    theme: ShelfTheme,
+    style: ShelfStyle,
     actions: BookActions,
     paneKey: Any,
     page: @Composable (Modifier) -> Unit,
@@ -397,20 +414,14 @@ fun CoverSplit(
                             .fillMaxHeight(),
                     )
                 }
+                // The large covers share the page's card, beside the page.
                 key(paneKey) {
-                    ThemedBackground(
-                        theme.background,
+                    Box(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight(),
                     ) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .windowInsetsPadding(WindowInsets.safeDrawing),
-                        ) {
-                            CoverPager(items, theme, actions, selection)
-                        }
+                        CoverPager(items, style, actions, selection)
                     }
                 }
             }

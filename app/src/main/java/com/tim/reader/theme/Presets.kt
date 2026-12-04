@@ -156,6 +156,7 @@ object Presets {
             textColor = 0xFF000000,
             iconColor = 0xFF000000,
         ),
+        style = Styles.blackAndWhite,
     )
 
     /** What Home and new shelves start with. */

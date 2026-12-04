@@ -168,6 +168,7 @@ enum class SortOrder(val label: String) {
     Author("Author"),
     Series("Series"),
     RecentlyAdded("Recently added"),
+    OldestAdded("Oldest added"),
     RecentlyRead("Recently read"),
     Progress("Progress"),
 }
@@ -315,6 +316,7 @@ fun sortBooks(books: List<Book>, sort: SortOrder, state: LibraryState): List<Boo
         SortOrder.Author -> books.sortedWith(compareBy({ it.author.lowercase() }, { it.title.lowercase() }))
         SortOrder.Series -> books.sortedWith(compareBy<Book> { seriesTitle(it).lowercase() }.then(volumeOrder))
         SortOrder.RecentlyAdded -> books.sortedByDescending { it.addedAt }
+        SortOrder.OldestAdded -> books.sortedBy { it.addedAt }
         SortOrder.RecentlyRead -> books.sortedByDescending { it.lastReadAt ?: 0L }
         SortOrder.Progress -> books.sortedByDescending { it.progress }
     }

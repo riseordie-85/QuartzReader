@@ -40,6 +40,7 @@ import com.tim.reader.data.LibraryState
 import com.tim.reader.data.Series
 import com.tim.reader.data.volumeOrder
 import com.tim.reader.theme.ThemedBackground
+import com.tim.reader.theme.look
 import com.tim.reader.theme.cornerShape
 import com.tim.reader.theme.themedFill
 import com.tim.reader.theme.themedShadow
@@ -90,7 +91,7 @@ fun LibrarySearchScreen(state: LibraryState, header: HeaderActions, actions: Boo
     val results = remember(state.books, query) { searchLibrary(state, query) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (lastQuery.isBlank()) focus.requestFocus() }
-    val look = theme.cardLook
+    val look = theme.look.cardBar()
     val text = Color(look.textColor)
     val muted = text.copy(alpha = 0.7f)
     val shape = cornerShape(look.cornerDp.coerceAtMost(28f))
@@ -99,14 +100,12 @@ fun LibrarySearchScreen(state: LibraryState, header: HeaderActions, actions: Boo
         .themedFill(look.fill, shape)
         .themedStroke(look.stroke, shape)
 
-    ThemedBackground(theme.background, Modifier.fillMaxSize()) {
+    QuartzFrame(theme.look, header) {
         Column(
             Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LibraryHeader(theme.header, header)
             Column(
                 Modifier
                     .widthIn(max = MAX_WIDTH)

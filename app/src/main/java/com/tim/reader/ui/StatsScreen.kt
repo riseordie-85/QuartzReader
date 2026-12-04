@@ -62,6 +62,7 @@ import com.tim.reader.stats.firstDayOfWeek
 import com.tim.reader.stats.formatMinutes
 import com.tim.reader.theme.BarLook
 import com.tim.reader.theme.ThemedBackground
+import com.tim.reader.theme.look
 import com.tim.reader.theme.ThemedText
 import com.tim.reader.theme.cornerShape
 import com.tim.reader.theme.themedFill
@@ -109,20 +110,16 @@ fun StatsScreen(state: LibraryState, header: HeaderActions, onGoals: () -> Unit 
         }
     }
     val stats = page?.stats
-    val look = theme.cardLook
+    val look = theme.look.cardBar()
 
-    ThemedBackground(theme.background, Modifier.fillMaxSize()) {
+    QuartzFrame(theme.look, header) {
         LazyColumn(
             Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item { LibraryHeader(theme.header, header) }
             item {
-                Box(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    ThemedText("Your Reading", theme.title)
-                }
+                PageTitle("Your Reading", theme.look, Modifier.padding(top = 22.u, bottom = 12.u))
             }
             val current = stats
             when {

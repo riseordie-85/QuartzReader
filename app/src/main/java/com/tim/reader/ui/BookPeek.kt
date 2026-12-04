@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,7 +38,9 @@ import com.tim.reader.data.LibraryState
 import com.tim.reader.data.ShelfItem
 import com.tim.reader.library.Importer
 import com.tim.reader.theme.BarLook
+import com.tim.reader.theme.ShelfStyle
 import com.tim.reader.theme.ShelfTheme
+import com.tim.reader.theme.look
 import com.tim.reader.theme.cornerShape
 import com.tim.reader.theme.themedFill
 import com.tim.reader.theme.themedShadow
@@ -112,65 +116,50 @@ fun CardButton(text: String, color: Color, filled: Boolean, modifier: Modifier =
  * description, with buttons to open it or see everything about it.
  */
 @Composable
-fun CoverInfoCard(item: ShelfItem, look: BarLook, actions: BookActions, modifier: Modifier = Modifier) {
+fun CoverInfoWidget(item: ShelfItem, style: ShelfStyle, actions: BookActions, modifier: Modifier = Modifier) {
     val state = LocalLibraryState.current
-    val text = Color(look.textColor)
-    val muted = text.copy(alpha = 0.72f)
-    val shape = cornerShape(look.cornerDp.coerceAtMost(28f))
-    Column(
-        modifier
-            .themedShadow(look.shadow, shape)
-            .themedFill(look.fill, shape)
-            .themedStroke(look.stroke, shape)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(
-            item.displayTitle(),
-            color = text,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val facts = when (item) {
-            is ShelfItem.Single -> bookFacts(item.book, state)
-            is ShelfItem.Stack -> listOfNotNull(
-                item.volumes.firstOrNull()?.author?.takeIf { it.isNotBlank() },
-                "${item.volumes.size} volumes",
-            )
-        }
-        facts.forEach { line ->
-            Text(line, color = muted, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        val description = (item as? ShelfItem.Single)?.book?.info?.description.orEmpty()
-        if (description.isNotBlank()) {
+    val ink = Color(style.widgetText)
+    val muted = ink.copy(alpha = 0.72f)
+    Widget(style, modifier) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                description,
-                color = text,
-                fontSize = 14.sp,
+                item.displayTitle(),
+                style = qz(46, FontWeight.Bold, ink),
                 textAlign = TextAlign.Center,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
             )
+            val facts = when (item) {
+                is ShelfItem.Single -> bookFacts(item.book, state)
+                is ShelfItem.Stack -> listOfNotNull(
+                    item.volumes.firstOrNull()?.author?.takeIf { it.isNotBlank() },
+                    "${item.volumes.size} volumes",
+                )
+            }
+            facts.forEach { line ->
+                Text(line, style = qz(34, FontWeight.Normal, muted), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val description = (item as? ShelfItem.Single)?.book?.info?.description.orEmpty()
+            if (description.isNotBlank()) {
+                Text(
+                    description,
+                    style = qz(32, FontWeight.Normal, ink),
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 12.u),
+                )
+            }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
             when (item) {
                 is ShelfItem.Single -> {
-                    CardButton("Details", text, filled = false, modifier = Modifier.weight(1f)) { actions.onDetails(item.book) }
-                    CardButton(openLabel(item.book), text, filled = true, modifier = Modifier.weight(1f)) { item.activate(actions) }
+                    QuartzButton("Details", style.button, Modifier.weight(1f), textSize = 40) { actions.onDetails(item.book) }
+                    QuartzButton(openLabel(item.book), style.button, Modifier.weight(1f), textSize = 40) { item.activate(actions) }
                 }
                 is ShelfItem.Stack -> {
-                    CardButton("Edit series", text, filled = false, modifier = Modifier.weight(1f)) { actions.onSeriesEdit(item.series.id) }
-                    CardButton("Open series", text, filled = true, modifier = Modifier.weight(1f)) { item.activate(actions) }
+                    QuartzButton("Edit Series", style.button, Modifier.weight(1f), textSize = 40) { actions.onSeriesEdit(item.series.id) }
+                    QuartzButton("Open Series", style.button, Modifier.weight(1f), textSize = 40) { item.activate(actions) }
                 }
             }
         }
@@ -183,10 +172,9 @@ fun CoverInfoCard(item: ShelfItem, look: BarLook, actions: BookActions, modifier
  */
 @Composable
 fun BookPeekDialog(book: Book, state: LibraryState, theme: ShelfTheme, actions: BookActions, onDismiss: () -> Unit) {
-    val look = theme.cardLook
-    val text = Color(look.textColor)
-    val muted = text.copy(alpha = 0.72f)
-    val shape = cornerShape(look.cornerDp.coerceAtMost(28f))
+    val style = theme.look
+    val ink = Color(style.widgetText)
+    val muted = ink.copy(alpha = 0.72f)
     fun open() {
         onDismiss()
         actions.onOpen(book)
@@ -196,34 +184,26 @@ fun BookPeekDialog(book: Book, state: LibraryState, theme: ShelfTheme, actions: 
         actions.onDetails(book)
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
+        Widget(
+            style,
             Modifier
                 .widthIn(max = 520.dp)
-                .fillMaxWidth()
                 .padding(20.dp)
-                .themedShadow(look.shadow, shape)
-                .themedFill(look.fill, shape)
-                .themedStroke(look.stroke, shape)
                 // Scrolls as a whole on a short screen, so the buttons are never out of reach.
-                .verticalScroll(rememberScrollState())
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BookTile(
-                    coverPath = book.displayCover,
-                    look = theme.book,
-                    progress = book.progress,
-                    label = "Open ${book.title}",
-                    badge = null,
-                    onClick = { open() },
-                    onLongClick = { details() },
-                    modifier = Modifier.width(112.dp),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(book.title, color = text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(20.u)) {
+                Box(
+                    Modifier
+                        .width(250.u)
+                        .bounceClick(label = "Open ${book.title}", onLongClick = { details() }) { open() },
+                ) {
+                    CoverImage(book, RoundedCornerShape(20.u), Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.u)) {
+                    Text(book.title, style = qz(46, FontWeight.Bold, ink), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     bookFacts(book, state).forEach { line ->
-                        Text(line, color = muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(line, style = qz(34, FontWeight.Normal, muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -231,16 +211,15 @@ fun BookPeekDialog(book: Book, state: LibraryState, theme: ShelfTheme, actions: 
             if (description.isNotBlank()) {
                 Text(
                     description,
-                    color = text,
-                    fontSize = 14.sp,
+                    style = qz(34, FontWeight.Normal, ink),
                     modifier = Modifier
                         .heightIn(max = 200.dp)
                         .verticalScroll(rememberScrollState()),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CardButton("Details", text, filled = false, modifier = Modifier.weight(1f), onClick = { details() })
-                CardButton(openLabel(book), text, filled = true, modifier = Modifier.weight(1f), onClick = { open() })
+            Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                QuartzButton("Details", style.button, Modifier.weight(1f), textSize = 40) { details() }
+                QuartzButton(openLabel(book), style.button, Modifier.weight(1f), textSize = 40) { open() }
             }
         }
     }

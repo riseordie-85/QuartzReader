@@ -16,6 +16,7 @@ object ThemeJson {
             put("icon", theme.header.iconColor)
         })
         theme.card?.let { card -> put("card", bar(card)) }
+        theme.style?.let { put("style", style(it)) }
         put("title", text(theme.title))
         put("ledge", JSONObject().apply {
             put("fill", fill(theme.ledge.fill))
@@ -114,6 +115,7 @@ object ThemeJson {
                 shadow = shadow(button.optJSONObject("shadow")),
                 textStroke = stroke(button.optJSONObject("textStroke")),
             ),
+            style = root.optJSONObject("style")?.let { runCatching { style(it) }.getOrNull() },
             card = card?.let { look ->
                 BarLook(
                     fill = fill(look.getJSONObject("fill")),
@@ -126,6 +128,52 @@ object ThemeJson {
             },
         )
     }
+
+    private fun surface(value: Surface) = JSONObject().apply {
+        put("color", value.color)
+        value.image?.let { put("image", it) }
+        put("mode", value.mode.name)
+        put("scale", value.tileScale.toDouble())
+        put("blur", value.blur.name)
+        put("opacity", value.opacity.name)
+    }
+
+    private fun surface(json: JSONObject) = Surface(
+        color = json.getLong("color"),
+        image = json.optString("image").takeIf { json.has("image") && it.isNotBlank() },
+        mode = enumValueOrNull<ImageMode>(json.optString("mode")) ?: ImageMode.Crop,
+        tileScale = json.optDouble("scale", 1.0).toFloat(),
+        blur = enumValueOrNull<Level>(json.optString("blur")) ?: Level.Off,
+        opacity = enumValueOrNull<Level>(json.optString("opacity")) ?: Level.Off,
+    )
+
+    private fun pill(value: PillLook) = JSONObject().put("fill", value.fill).put("text", value.text)
+
+    private fun pill(json: JSONObject) = PillLook(json.getLong("fill"), json.getLong("text"))
+
+    private fun style(value: ShelfStyle) = JSONObject().apply {
+        put("background", surface(value.background))
+        put("titleBar", surface(value.titleBar))
+        put("titleText", value.titleText)
+        put("widget", value.widget)
+        put("widgetText", value.widgetText)
+        put("section", pill(value.section))
+        put("button", pill(value.button))
+        put("buttonImage", value.buttonImage)
+        put("shadows", value.shadows)
+    }
+
+    private fun style(json: JSONObject) = ShelfStyle(
+        background = surface(json.getJSONObject("background")),
+        titleBar = surface(json.getJSONObject("titleBar")),
+        titleText = json.getLong("titleText"),
+        widget = json.optLong("widget", 0xFFFFFFFF),
+        widgetText = json.optLong("widgetText", 0xFF000000),
+        section = json.optJSONObject("section")?.let { pill(it) } ?: PillLook(0xFF000000, 0xFFFFFFFF),
+        button = json.optJSONObject("button")?.let { pill(it) } ?: PillLook(0xFF000000, 0xFFFFFFFF),
+        buttonImage = json.optBoolean("buttonImage", true),
+        shadows = json.optBoolean("shadows", true),
+    )
 
     private fun bar(look: BarLook) = JSONObject().apply {
         put("fill", fill(look.fill))

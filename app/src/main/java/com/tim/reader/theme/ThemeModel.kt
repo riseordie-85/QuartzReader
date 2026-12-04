@@ -106,6 +106,8 @@ data class ShelfTheme(
     val button: ButtonLook,
     /** Home's stats and goals cards, and the stats page. Without one they match the header. */
     val card: BarLook? = null,
+    /** The 2.0 look, once it's been set in the style editor. Until then [look] works one out from the rest. */
+    val style: ShelfStyle? = null,
 ) {
     val cardLook: BarLook get() = card ?: header
 }

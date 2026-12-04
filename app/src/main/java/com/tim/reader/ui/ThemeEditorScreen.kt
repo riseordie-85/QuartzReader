@@ -235,7 +235,7 @@ private fun ThemePreview(
         }
         // Home has the bottom bar; a shelf has its neighbours.
         if (isHome) {
-            BottomNav(theme.header, NavTab.Stats, {}, Modifier.align(Alignment.BottomCenter))
+            BottomNav(NavTab.Stats, {}, Modifier.align(Alignment.BottomCenter))
         } else {
             BottomBar(neighbors, theme, Modifier.align(Alignment.BottomCenter))
         }

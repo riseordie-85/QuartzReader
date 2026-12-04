@@ -43,6 +43,8 @@ import com.tim.reader.engine.NaturalOrder
 import com.tim.reader.library.FolderChild
 import com.tim.reader.library.LibraryFolder
 import com.tim.reader.theme.ThemedBackground
+import com.tim.reader.theme.contrastText
+import com.tim.reader.theme.look
 import com.tim.reader.theme.ThemedText
 import com.tim.reader.theme.cornerShape
 import com.tim.reader.theme.themedFill
@@ -101,22 +103,18 @@ fun FilesScreen(
     }
     BackHandler(enabled = path.size > 1) { path.removeAt(path.lastIndex) }
 
-    val look = theme.cardLook
+    val look = theme.look.cardBar()
     val text = Color(look.textColor)
     val muted = text.copy(alpha = 0.7f)
     val shape = cornerShape(look.cornerDp.coerceAtMost(28f))
 
-    ThemedBackground(theme.background, Modifier.fillMaxSize()) {
+    QuartzFrame(theme.look, header) {
         Column(
             Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LibraryHeader(theme.header, header)
-            Box(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                ThemedText("Files", theme.title)
-            }
+            PageTitle("Files", theme.look, Modifier.padding(top = 22.u, bottom = 12.u))
             // Where you are, each step tappable to go back up to it.
             Row(
                 Modifier
@@ -128,10 +126,10 @@ fun FilesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 path.forEachIndexed { index, place ->
-                    if (index > 0) Text("›", color = Color(theme.title.color), fontSize = 18.sp)
+                    if (index > 0) Text("›", color = Color(contrastText(theme.look.background.color)), fontSize = 18.sp)
                     Text(
                         place.name,
-                        color = Color(theme.title.color),
+                        color = Color(contrastText(theme.look.background.color)),
                         fontWeight = if (index == path.lastIndex) FontWeight.Bold else FontWeight.Normal,
                         fontSize = 16.sp,
                         maxLines = 1,

@@ -1,5 +1,10 @@
 package com.tim.reader.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,22 +13,23 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -31,401 +37,419 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.tim.reader.data.Book
 import com.tim.reader.data.LibraryRepository
 import com.tim.reader.data.LibraryState
-import com.tim.reader.data.Shelf
 import com.tim.reader.data.ShelfItem
 import com.tim.reader.data.SortOrder
-import com.tim.reader.data.ViewMode
 import com.tim.reader.data.shelfItems
 import com.tim.reader.library.DeviceSettings
+import com.tim.reader.theme.ShelfStyle
 import com.tim.reader.theme.ShelfTheme
-import com.tim.reader.theme.ControlsLook
-import com.tim.reader.theme.ThemedBackground
 import com.tim.reader.theme.ThemedText
+import com.tim.reader.theme.look
 import com.tim.reader.theme.themedFill
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Shelves repeat this many times each way, so swiping feels endless. */
-private const val LOOPS = 1000
-
-class ShelfNeighbors(val previous: String, val next: String, val onPrevious: () -> Unit, val onNext: () -> Unit)
-
+/** A shelf: what's being read on it, a widget for each series, then every other book. */
 @Composable
-fun ShelfPager(
+fun ShelfPage(
     state: LibraryState,
-    startShelfId: String,
+    shelfId: String,
     header: HeaderActions,
     actions: BookActions,
     onEditStyle: (String) -> Unit,
     onPageSettings: (String) -> Unit,
     onChooseBooks: (String) -> Unit,
-    onCurrentShelf: (String) -> Unit,
 ) {
-    val shelves = state.shelves
-    if (shelves.isEmpty()) return
+    val shelf = state.shelf(shelfId) ?: return
     val repository = LibraryRepository.get(LocalContext.current)
     val scope = rememberCoroutineScope()
-    val count = shelves.size
-
-    key(count) {
-        val total = if (count > 1) count * LOOPS else 1
-        val start = shelves.indexOfFirst { it.id == startShelfId }.coerceAtLeast(0)
-        val pager = rememberPagerState(initialPage = if (count > 1) count * (LOOPS / 2) + start else 0) { total }
-        val latestShelves by rememberUpdatedState(shelves)
-        val report by rememberUpdatedState(onCurrentShelf)
-
-        // Keeps the route on the visible shelf, so Back and Import use the right one.
-        LaunchedEffect(pager) {
-            snapshotFlow { pager.currentPage }.collect { page ->
-                latestShelves.getOrNull(page % latestShelves.size.coerceAtLeast(1))?.let { report(it.id) }
-            }
-        }
-
-        val visible = shelves[pager.currentPage % count]
-        CoverSplit(
-            items = shelfItems(state.booksOn(visible.id), visible.sort, visible.groupSeries, state),
-            theme = visible.theme,
-            actions = actions,
-            paneKey = visible.id,
-        ) { pageModifier ->
-        HorizontalPager(state = pager, modifier = pageModifier, beyondViewportPageCount = 1) { page ->
-            val shelf = shelves[page % count]
-            val neighbors = if (count > 1) {
-                ShelfNeighbors(
-                    previous = shelves[(page + count - 1) % count].name,
-                    next = shelves[(page + 1) % count].name,
-                    onPrevious = { scope.launch { pager.animateScrollToPage(page - 1) } },
-                    onNext = { scope.launch { pager.animateScrollToPage(page + 1) } },
-                )
-            } else {
-                null
-            }
-            ShelfContent(
-                place = "shelf:${shelf.id}",
-                title = shelf.name,
-                theme = shelf.theme,
-                items = shelfItems(state.booksOn(shelf.id), shelf.sort, shelf.groupSeries, state),
-                viewMode = shelf.viewMode,
-                sort = shelf.sort,
-                groupSeries = shelf.groupSeries,
-                neighbors = neighbors,
-                header = header,
-                actions = actions,
-                onViewMode = { mode -> scope.launch { repository.setShelfView(shelf.id, mode) } },
-                onSort = { order -> scope.launch { repository.setShelfSort(shelf.id, order) } },
-                onGroupSeries = { group -> scope.launch { repository.setShelfGrouping(shelf.id, group) } },
-                onEditStyle = { onEditStyle(shelf.id) },
-                onPageSettings = { onPageSettings(shelf.id) },
-                onChooseBooks = { onChooseBooks(shelf.id) },
-            )
-        }
-        }
-    }
+    BookPage(
+        pageKey = "shelf:${shelf.id}",
+        title = shelf.name,
+        style = shelf.theme.look,
+        books = state.booksOn(shelf.id),
+        state = state,
+        sort = shelf.sort,
+        seriesWidgets = shelf.groupSeries,
+        header = header,
+        actions = actions,
+        onSort = { order -> scope.launch { repository.setShelfSort(shelf.id, order) } },
+        onSeriesWidgets = { on -> scope.launch { repository.setShelfGrouping(shelf.id, on) } },
+        menu = listOf(
+            "Shelf Style" to { onEditStyle(shelf.id) },
+            "Page Settings" to { onPageSettings(shelf.id) },
+            "Add or Remove Books" to { onChooseBooks(shelf.id) },
+        ),
+        onEmpty = { onChooseBooks(shelf.id) },
+    )
 }
 
-/** Recently Read, Read List and All Books as full pages, outside the swipe order. */
+/** Recently Read and the Read List, in their own order. */
 @Composable
-fun ListPage(
-    title: String,
-    theme: ShelfTheme,
-    items: List<ShelfItem>,
-    header: HeaderActions,
-    actions: BookActions,
-) {
-    var viewMode by remember(title) { mutableStateOf(ViewMode.Shelf) }
-    CoverSplit(items, theme, actions, title) { pageModifier ->
-        ShelfContent(
-            place = "list:$title",
-            title = title,
-            theme = theme,
-            items = items,
-            viewMode = viewMode,
-            sort = null,
-            groupSeries = false,
-            neighbors = null,
-            header = header,
-            actions = actions,
-            onViewMode = { viewMode = it },
-            onSort = {},
-            onGroupSeries = {},
-            onEditStyle = null,
-            onPageSettings = null,
-            onChooseBooks = null,
-            modifier = pageModifier,
-        )
-    }
+fun ListPage(title: String, theme: ShelfTheme, books: List<Book>, state: LibraryState, header: HeaderActions, actions: BookActions) {
+    BookPage(
+        pageKey = "list:$title",
+        title = title,
+        style = theme.look,
+        books = books,
+        state = state,
+        sort = null,
+        seriesWidgets = false,
+        header = header,
+        actions = actions,
+        showCurrent = false,
+    )
 }
 
 /** Everything in the library, sorted the reader's way. */
 @Composable
 fun LibraryPage(state: LibraryState, theme: ShelfTheme, header: HeaderActions, actions: BookActions) {
-    var viewMode by rememberSaveable { mutableStateOf(ViewMode.Grid) }
     val sort = SortOrder.entries.firstOrNull { it.name == DeviceSettings.librarySort } ?: SortOrder.FileName
     val group = DeviceSettings.libraryGroup
-    val items = remember(state.books, state.series, sort, group) { shelfItems(state.books, sort, group, state) }
-    CoverSplit(items, theme, actions, "Library") { pageModifier ->
-        ShelfContent(
-            place = "library",
-            title = "Library",
-            theme = theme,
-            items = items,
-            viewMode = viewMode,
-            sort = sort,
-            groupSeries = group,
-            neighbors = null,
-            header = header,
-            actions = actions,
-            onViewMode = { viewMode = it },
-            onSort = { DeviceSettings.updateLibrarySort(it.name, group) },
-            onGroupSeries = { DeviceSettings.updateLibrarySort(sort.name, it) },
-            onEditStyle = null,
-            onPageSettings = null,
-            onChooseBooks = null,
-            modifier = pageModifier,
+    BookPage(
+        pageKey = "library",
+        title = "Library",
+        style = theme.look,
+        books = state.books,
+        state = state,
+        sort = sort,
+        seriesWidgets = group,
+        header = header,
+        actions = actions,
+        onSort = { DeviceSettings.updateLibrarySort(it.name, group) },
+        onSeriesWidgets = { DeviceSettings.updateLibrarySort(sort.name, it) },
+    )
+}
+
+/** The book being read most recently among [books], if it isn't finished. */
+fun currentlyReading(books: List<Book>): Book? =
+    books.filter { it.lastReadAt != null && it.progress < 0.995f }.maxByOrNull { it.lastReadAt ?: 0L }
+
+/**
+ * The page every shelf, list and the Library share: the title bar with Sort, Currently Reading,
+ * a widget for each series, then everything else in one grid.
+ */
+@Composable
+internal fun BookPage(
+    pageKey: String,
+    title: String,
+    style: ShelfStyle,
+    books: List<Book>,
+    state: LibraryState,
+    sort: SortOrder?,
+    seriesWidgets: Boolean,
+    header: HeaderActions,
+    actions: BookActions,
+    onSort: (SortOrder) -> Unit = {},
+    onSeriesWidgets: (Boolean) -> Unit = {},
+    menu: List<Pair<String, () -> Unit>> = emptyList(),
+    showCurrent: Boolean = true,
+    onEmpty: (() -> Unit)? = null,
+) {
+    val items = remember(books, sort, seriesWidgets, state.series) {
+        if (sort == null) books.map { ShelfItem.Single(it) } else shelfItems(books, sort, seriesWidgets, state)
+    }
+    val current = remember(books, showCurrent) { if (showCurrent) currentlyReading(books) else null }
+    // With series widgets, a series has its own row; without, it's one stacked cover in the grid.
+    val stacks = if (seriesWidgets) items.filterIsInstance<ShelfItem.Stack>() else emptyList()
+    val grid = if (seriesWidgets) items.filterIsInstance<ShelfItem.Single>() else items
+    // Every cover on the page, in page order, for the large covers in the split view.
+    val paneItems = remember(items, current) {
+        (listOfNotNull(current?.let { ShelfItem.Single(it) }) +
+            items.flatMap { item -> if (item is ShelfItem.Stack) item.volumes.map { ShelfItem.Single(it) } else listOf(item) })
+            .distinctBy { it.key }
+    }
+    val bottom = LocalBottomBarSpace.current
+
+    QuartzFrame(style, header) {
+        CoverSplit(paneItems, style, actions, pageKey) { pageModifier ->
+            BoxWithConstraints(pageModifier) {
+                // The covers sit inside a widget, so their room is the widget's inside.
+                val inside = maxWidth.value - 2 * 16 * LocalScale.current
+                val columns = coverColumns(inside, LocalScale.current)
+                val rows = remember(grid, columns) { grid.chunked(columns) }
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = rememberLazyListState(),
+                    contentPadding = PaddingValues(top = 22.u, bottom = 24.u + bottom),
+                ) {
+                    item(key = "title") {
+                        TitleBar(title, style, sort, seriesWidgets, menu, onSort, onSeriesWidgets, Modifier.easeIn(0))
+                    }
+                    current?.let { book ->
+                        item(key = "current") {
+                            CurrentlyReadingWidget(book, style, actions, Modifier.padding(top = 24.u).easeIn(1).animateItem())
+                        }
+                    }
+                    itemsIndexed(stacks, key = { _, stack -> stack.key }) { index, stack ->
+                        SeriesWidget(stack, style, columns, actions, Modifier.padding(top = 24.u).easeIn(index + 2).animateItem())
+                    }
+                    itemsIndexed(rows, key = { _, row -> "row:" + row.first().key }) { index, row ->
+                        GridRow(row, columns, style, actions, first = index == 0, last = index == rows.lastIndex, ease = stacks.size + index + 2)
+                    }
+                    if (items.isEmpty()) {
+                        item(key = "empty") {
+                            Widget(style, Modifier.padding(top = 24.u).easeIn(1)) {
+                                Text("Nothing here yet.", style = qz(40, FontWeight.Normal, Color(style.widgetText)), modifier = Modifier.padding(12.u))
+                                if (onEmpty != null) QuartzButton("Add Books", style.button, Modifier.fillMaxWidth(), onClick = onEmpty)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One row of the grid. The rows together make one long card, rounded at its ends. */
+@Composable
+private fun LazyItemScope.GridRow(
+    row: List<ShelfItem>,
+    columns: Int,
+    style: ShelfStyle,
+    actions: BookActions,
+    first: Boolean,
+    last: Boolean,
+    ease: Int,
+) {
+    val corner = 34.u
+    val shape = RoundedCornerShape(
+        topStart = if (first) corner else 0.dp,
+        topEnd = if (first) corner else 0.dp,
+        bottomStart = if (last) corner else 0.dp,
+        bottomEnd = if (last) corner else 0.dp,
+    )
+    Box(
+        Modifier
+            .padding(top = if (first) 24.u else 0.dp)
+            .easeIn(ease)
+            .animateItem()
+            .fillMaxWidth()
+            .background(Color(style.widget), shape)
+            .padding(start = 16.u, end = 16.u, top = if (first) 16.u else 13.u, bottom = if (last) 16.u else 13.u),
+    ) {
+        CoverRow(row, columns, actions)
+    }
+}
+
+/** A series: its name with View All, and its first volumes. */
+@Composable
+private fun SeriesWidget(stack: ShelfItem.Stack, style: ShelfStyle, columns: Int, actions: BookActions, modifier: Modifier) {
+    Widget(style, modifier) {
+        SectionPill(stack.series.title, style.section, trailing = "View All") { actions.onSeries(stack.series.id) }
+        CoverRow(stack.volumes.map { ShelfItem.Single(it) }, columns, actions)
+    }
+}
+
+/** The shelf's name, which opens its menu, and Sort. */
+@Composable
+private fun TitleBar(
+    title: String,
+    style: ShelfStyle,
+    sort: SortOrder?,
+    seriesWidgets: Boolean,
+    menu: List<Pair<String, () -> Unit>>,
+    onSort: (SortOrder) -> Unit,
+    onSeriesWidgets: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = Color(style.titleText)
+    SurfaceBox(
+        style.titleBar,
+        RoundedCornerShape(35.u),
+        modifier
+            .fillMaxWidth()
+            .height(112.u)
+            .quartzShadow(RoundedCornerShape(35.u), 10.u),
+    ) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .padding(start = 34.u, end = 30.u),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                var open by remember { mutableStateOf(false) }
+                // The first word bold and the rest regular, like the header's "Quartz Reader".
+                val words = title.trim().split(' ', limit = 2)
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(words.first()) }
+                        if (words.size > 1) append(" " + words[1])
+                    },
+                    style = qz(64, FontWeight.Normal, ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (menu.isEmpty()) Modifier else Modifier.bounceClick(pressedScale = 0.97f, label = "$title menu") { open = true },
+                )
+                QuartzMenu(open, { open = false }) {
+                    menu.forEach { (label, action) ->
+                        MenuRow(label) {
+                            open = false
+                            action()
+                        }
+                    }
+                }
+            }
+            if (sort != null) {
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Sort: ") }
+                            append(sort.shortLabel())
+                        },
+                        style = qz(38, FontWeight.Normal, ink),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(start = 16.u)
+                            .bounceClick(pressedScale = 0.92f, label = "Sort") { open = true },
+                    )
+                    QuartzMenu(open, { open = false }) {
+                        SORT_CHOICES.forEach { option ->
+                            MenuRow(option.shortLabel(), checked = option == sort) {
+                                open = false
+                                onSort(option)
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Row(
+                            Modifier
+                                .clickable(role = Role.Switch) { onSeriesWidgets(!seriesWidgets) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Series Widgets", style = qz(40, FontWeight.Bold), modifier = Modifier.padding(end = 16.dp))
+                            QuartzToggle(seriesWidgets)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The sorts offered, most used first. */
+private val SORT_CHOICES = listOf(
+    SortOrder.RecentlyAdded,
+    SortOrder.OldestAdded,
+    SortOrder.Title,
+    SortOrder.Author,
+    SortOrder.FileName,
+    SortOrder.RecentlyRead,
+    SortOrder.Progress,
+)
+
+fun SortOrder.shortLabel(): String = when (this) {
+    SortOrder.RecentlyAdded -> "New/Old"
+    SortOrder.OldestAdded -> "Old/New"
+    SortOrder.Title -> "Title A/Z"
+    SortOrder.Author -> "Author A/Z"
+    SortOrder.FileName -> "File Name"
+    SortOrder.Series -> "Series"
+    SortOrder.RecentlyRead -> "Last Read"
+    SortOrder.Progress -> "Progress"
+}
+
+/** A white rounded menu that drops open from what was tapped. */
+@Composable
+fun QuartzMenu(open: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
+    DropdownMenu(
+        expanded = open,
+        onDismissRequest = onClose,
+        shape = RoundedCornerShape(28.u),
+        containerColor = Paper,
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun MenuRow(label: String, checked: Boolean = false, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Text(label, style = qz(40, if (checked) FontWeight.ExtraBold else FontWeight.Normal))
+        },
+        trailingIcon = if (checked) {
+            { Text("✓", style = qz(40, FontWeight.ExtraBold)) }
+        } else {
+            null
+        },
+        onClick = onClick,
+    )
+}
+
+/** The on/off switch from Quartz Lore: a black pill whose knob springs across. */
+@Composable
+fun QuartzToggle(on: Boolean, modifier: Modifier = Modifier) {
+    val knob by animateDpAsState(
+        if (on) 46.u else 6.u,
+        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "toggle",
+    )
+    Box(
+        modifier
+            .width(100.u)
+            .height(60.u)
+            .background(if (on) Ink else Color(0xFFBDBDBD), RoundedCornerShape(30.u)),
+    ) {
+        Box(
+            Modifier
+                .offset(x = knob, y = 6.u)
+                .size(48.u)
+                .background(Paper, CircleShape),
         )
     }
 }
 
+/**
+ * Comes in from a little below as the page opens, one part after another. It plays once per
+ * part, so scrolling back up doesn't replay it.
+ */
 @Composable
-private fun ShelfContent(
-    place: String,
-    title: String,
-    theme: ShelfTheme,
-    items: List<ShelfItem>,
-    viewMode: ViewMode,
-    sort: SortOrder?,
-    groupSeries: Boolean,
-    neighbors: ShelfNeighbors?,
-    header: HeaderActions,
-    actions: BookActions,
-    onViewMode: (ViewMode) -> Unit,
-    onSort: (SortOrder) -> Unit,
-    onGroupSeries: (Boolean) -> Unit,
-    onEditStyle: (() -> Unit)?,
-    onPageSettings: (() -> Unit)?,
-    onChooseBooks: (() -> Unit)?,
-    modifier: Modifier = Modifier.fillMaxSize(),
-) {
-    val controls = Color(theme.controls.color)
-    val rowKey = booksPerRowKey(place, viewMode)
-    var automatic by remember { mutableStateOf(1) }
-    val bottomSpace = if (neighbors != null) theme.bottom.heightDp.dp else 24.dp + LocalBottomBarSpace.current
-
-    ThemedBackground(theme.background, modifier) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
-            LibraryHeader(theme.header, header)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TitleWithMenu(
-                    title = title,
-                    theme = theme,
-                    menu = TitleMenu(
-                        buttons = listOfNotNull(
-                            onEditStyle?.let { "Shelf Style" to it },
-                            onPageSettings?.let { "Page Settings" to it },
-                        ),
-                        rowKey = rowKey.takeIf { viewMode != ViewMode.List },
-                        automaticRow = automatic,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                GlyphButton(Glyph.Grid, controls, "Change view", iconSize = 26.dp, outline = theme.controls.stroke) {
-                    onViewMode(ViewMode.entries[(viewMode.ordinal + 1) % ViewMode.entries.size])
-                }
-                if (sort != null) {
-                    SortMenu(
-                        look = theme.controls,
-                        sort = sort,
-                        groupSeries = groupSeries,
-                        onSort = onSort,
-                        onGroupSeries = onGroupSeries,
-                        onChooseBooks = onChooseBooks,
-                    )
-                }
-            }
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                val autoColumns = columnsFor(maxWidth.value) + if (viewMode == ViewMode.Grid) 1 else 0
-                val columns = DeviceSettings.booksPerRow(rowKey) ?: autoColumns
-                SideEffect { automatic = autoColumns }
-                when {
-                    items.isEmpty() -> Text(
-                        text = "Nothing here yet",
-                        color = Color(theme.title.color).copy(alpha = 0.7f),
-                        modifier = Modifier.padding(24.dp),
-                    )
-                    viewMode == ViewMode.Shelf -> {
-                        val list = rememberLazyListState()
-                        FollowSelection(
-                            items,
-                            columns,
-                            { row -> list.layoutInfo.visibleItemsInfo.any { it.index == row } },
-                            { row -> list.animateScrollToItem(row) },
-                        )
-                        LazyColumn(
-                            Modifier.fillMaxSize(),
-                            state = list,
-                            contentPadding = PaddingValues(bottom = bottomSpace),
-                        ) {
-                            shelfRows(items, columns, theme, actions)
-                        }
-                    }
-                    viewMode == ViewMode.Grid -> GridView(items, columns, theme, actions, bottomSpace)
-                    else -> ListView(items, theme, actions, bottomSpace)
-                }
-            }
+fun Modifier.easeIn(order: Int): Modifier {
+    var played by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (played) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!played) {
+            delay((order.coerceAtMost(6) * 60).toLong())
+            progress.animateTo(1f, tween(420))
+            played = true
         }
-        if (neighbors != null) {
-            BottomBar(neighbors, theme, Modifier.align(Alignment.BottomCenter))
-        }
+    }
+    val rise = with(LocalDensity.current) { 40.u.toPx() }
+    return this.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * rise
     }
 }
 
-@Composable
-private fun SortMenu(
-    look: ControlsLook,
-    sort: SortOrder,
-    groupSeries: Boolean,
-    onSort: (SortOrder) -> Unit,
-    onGroupSeries: (Boolean) -> Unit,
-    onChooseBooks: (() -> Unit)?,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        PillButton("Sort by", look) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            SortOrder.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(if (option == sort) "${option.label}  ✓" else option.label) },
-                    onClick = {
-                        open = false
-                        onSort(option)
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(if (groupSeries) "Show every volume" else "Group series") },
-                onClick = {
-                    open = false
-                    onGroupSeries(!groupSeries)
-                },
-            )
-            if (onChooseBooks != null) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("Add or remove books") },
-                    onClick = {
-                        open = false
-                        onChooseBooks()
-                    },
-                )
-            }
-        }
-    }
-}
+// ---- The old look's shelf-to-shelf bar, still drawn by the style editor's preview until it's redone ----
 
-@Composable
-private fun GridView(items: List<ShelfItem>, columns: Int, theme: ShelfTheme, actions: BookActions, bottom: Dp) {
-    val grid = rememberLazyGridState()
-    FollowSelection(
-        items,
-        1,
-        { index -> grid.layoutInfo.visibleItemsInfo.any { it.index == index } },
-        { index -> grid.animateScrollToItem(index) },
-    )
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
-        modifier = Modifier.fillMaxSize(),
-        state = grid,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
-        horizontalArrangement = Arrangement.spacedBy(bookSpacing(theme.book, columns)),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(items, key = { it.key }) { item ->
-            Column {
-                ShelfItemTile(item, theme.book, actions, Modifier.fillMaxWidth())
-                Text(
-                    text = item.displayTitle(),
-                    color = Color(theme.title.color),
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ListView(items: List<ShelfItem>, theme: ShelfTheme, actions: BookActions, bottom: Dp) {
-    val text = Color(theme.title.color)
-    val selection = LocalCoverSelection.current
-    val peek = LocalBookPeek.current
-    val list = rememberLazyListState()
-    FollowSelection(
-        items,
-        1,
-        { index -> list.layoutInfo.visibleItemsInfo.any { it.index == index } },
-        { index -> list.animateScrollToItem(index) },
-    )
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        state = list,
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = bottom),
-    ) {
-        items(items, key = { it.key }) { item ->
-            val subtitle = when (item) {
-                is ShelfItem.Single -> item.book.author
-                is ShelfItem.Stack -> "${item.volumes.size} volumes"
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (selection?.key == item.key) Color(0x664C8DFF) else Color.Transparent)
-                    .clickable { tapItem(item, selection, peek, actions) }
-                    .padding(vertical = 10.dp),
-            ) {
-                Text(item.displayTitle(), color = text, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) {
-                    Text(subtitle, color = text.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
-                }
-            }
-        }
-    }
-}
+class ShelfNeighbors(val previous: String, val next: String, val onPrevious: () -> Unit, val onNext: () -> Unit)
 
 @Composable
 fun BottomBar(neighbors: ShelfNeighbors, theme: ShelfTheme, modifier: Modifier) {
@@ -454,4 +478,10 @@ fun BottomBar(neighbors: ShelfNeighbors, theme: ShelfTheme, modifier: Modifier) 
             ThemedText(neighbors.next, font, labelBack.clickable(onClickLabel = "Next shelf", onClick = neighbors.onNext))
         }
     }
+}
+
+/** A page's name in the style's title bar, for pages without a menu or Sort. */
+@Composable
+fun PageTitle(title: String, style: ShelfStyle, modifier: Modifier = Modifier) {
+    TitleBar(title, style, null, false, emptyList(), {}, {}, modifier)
 }

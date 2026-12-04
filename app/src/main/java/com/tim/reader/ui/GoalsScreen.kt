@@ -69,6 +69,7 @@ import com.tim.reader.stats.SHORT_DATE
 import com.tim.reader.stats.goalProgress
 import com.tim.reader.theme.BarLook
 import com.tim.reader.theme.ThemedBackground
+import com.tim.reader.theme.look
 import com.tim.reader.theme.ThemedText
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -118,7 +119,7 @@ private suspend fun removeGoal(context: android.content.Context, goal: Goal) {
 @Composable
 fun GoalsScreen(state: LibraryState, header: HeaderActions) {
     val theme = state.homeTheme ?: return
-    val look = theme.cardLook
+    val look = theme.look.cardBar()
     val context = LocalContext.current
     var version by remember { mutableStateOf(0) }
     var adding by remember { mutableStateOf(false) }
@@ -138,18 +139,14 @@ fun GoalsScreen(state: LibraryState, header: HeaderActions) {
         }
     }
 
-    ThemedBackground(theme.background, Modifier.fillMaxSize()) {
+    QuartzFrame(theme.look, header) {
         LazyColumn(
             Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item { LibraryHeader(theme.header, header) }
             item {
-                Box(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    ThemedText("Goals", theme.title)
-                }
+                PageTitle("Goals", theme.look, Modifier.padding(top = 22.u, bottom = 12.u))
             }
             val goals = history?.goals.orEmpty().map { it to goalProgress(it, history!!, state, today) }
             val (finished, active) = goals.partition { (goal, progress) -> goal.hasDeadline && (progress.over || progress.done) }
@@ -187,12 +184,12 @@ fun GoalsScreen(state: LibraryState, header: HeaderActions) {
             }
             item {
                 Box(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()) {
-                    ShelfButton(
+                    QuartzButton(
                         "Add a goal",
-                        theme.button.copy(cornerDp = theme.header.cornerDp),
+                        theme.look.button,
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(vertical = 8.dp),
                         onClick = { adding = true },
                     )
                 }

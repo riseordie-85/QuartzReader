@@ -34,6 +34,7 @@ import com.tim.reader.stats.AchievementStatus
 import com.tim.reader.stats.evaluateAchievements
 import com.tim.reader.theme.BarLook
 import com.tim.reader.theme.ThemedBackground
+import com.tim.reader.theme.look
 import com.tim.reader.theme.ThemedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,7 +43,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AchievementsScreen(state: LibraryState, header: HeaderActions) {
     val theme = state.homeTheme ?: return
-    val look = theme.cardLook
+    val look = theme.look.cardBar()
     val history = rememberHistory(state.books.size)
     val statuses by produceState<List<AchievementStatus>?>(null, history, state) {
         val loaded = history ?: return@produceState
@@ -55,18 +56,14 @@ fun AchievementsScreen(state: LibraryState, header: HeaderActions) {
     var sharing by remember { mutableStateOf<AchievementStatus?>(null) }
     sharing?.let { StatsShareOverlay(StatsCard.Unlocked(it), state) { sharing = null } }
 
-    ThemedBackground(theme.background, Modifier.fillMaxSize()) {
+    QuartzFrame(theme.look, header) {
         LazyColumn(
             Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item { LibraryHeader(theme.header, header) }
             item {
-                Box(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    ThemedText("Achievements", theme.title)
-                }
+                PageTitle("Achievements", theme.look, Modifier.padding(top = 22.u, bottom = 12.u))
             }
             val loaded = statuses
             if (loaded != null) {
