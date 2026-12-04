@@ -367,7 +367,7 @@ private fun StylePanel(
             Spacer(Modifier.height(22.u))
             DottedDivider()
 
-            ColorRows(ColorSlot.Background, style, editing, suggestions, { editing = it }) { onChange(latest.with(ColorSlot.Background, it)) }
+            ColorRows(ColorSlot.Background, style, editing, suggestions, onEditing) { onChange(latest.with(ColorSlot.Background, it)) }
             DottedDivider()
             Text("Background Picture", style = qz(44), modifier = Modifier.padding(top = 26.u, bottom = 16.u))
             PictureStrip(style.background.image) { picked ->
@@ -384,9 +384,9 @@ private fun StylePanel(
             }
             DottedDivider()
 
-            ColorRows(ColorSlot.TitleBar, style, editing, suggestions, { editing = it }) { onChange(latest.with(ColorSlot.TitleBar, it)) }
+            ColorRows(ColorSlot.TitleBar, style, editing, suggestions, onEditing) { onChange(latest.with(ColorSlot.TitleBar, it)) }
             DottedDivider()
-            ColorRows(ColorSlot.TitleText, style, editing, suggestions, { editing = it }) { onChange(latest.with(ColorSlot.TitleText, it)) }
+            ColorRows(ColorSlot.TitleText, style, editing, suggestions, onEditing) { onChange(latest.with(ColorSlot.TitleText, it)) }
             if (style.background.image != null || style.titleBar.image != null) {
                 DottedDivider()
                 ToggleSettingRow("Title Bar Overlay", style.titleBar.image != null) {
@@ -418,7 +418,7 @@ private fun StylePanel(
                 ColorSlot.ButtonText,
             ).forEach { slot ->
                 DottedDivider()
-                ColorRows(slot, style, editing, suggestions, { editing = it }) { onChange(latest.with(slot, it)) }
+                ColorRows(slot, style, editing, suggestions, onEditing) { onChange(latest.with(slot, it)) }
             }
             DottedDivider()
             ToggleSettingRow("Dropshadow", style.shadows) { onChange(latest.copy(shadows = !latest.shadows)) }
