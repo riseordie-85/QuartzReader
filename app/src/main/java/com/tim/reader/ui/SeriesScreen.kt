@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import com.tim.reader.data.Book
 import com.tim.reader.data.LibraryState
 import com.tim.reader.data.Series
+import com.tim.reader.data.nextVolume
 import com.tim.reader.data.volumeOrder
 import com.tim.reader.theme.ShelfTheme
 import com.tim.reader.theme.look
@@ -33,5 +34,6 @@ fun SeriesScreen(
         header = header,
         actions = actions,
         menu = listOf("Edit Series" to onEdit, "Page Settings" to onPageSettings),
+        upNext = ordered.takeIf { it.isNotEmpty() }?.let { nextVolume(it) },
     )
 }

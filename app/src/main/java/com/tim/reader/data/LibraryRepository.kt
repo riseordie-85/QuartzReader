@@ -1013,11 +1013,13 @@ class LibraryRepository private constructor(context: Context) {
     suspend fun awaitWrites() = withContext(serial) { }
 
     /** Saves a reading position. Runs on every page turn, so it patches the snapshot directly. */
-    suspend fun savePosition(id: String, position: Int, progress: Float, locator: String? = null) =
+    suspend fun savePosition(id: String, position: Int, progress: Float, locator: String? = null, pageCount: Int? = null) =
         withContext(serial) {
             val time = now()
             val values = ContentValues().apply {
                 put("position", position)
+                // EPUBs pass their Readium position count, which the time left on Home works from.
+                pageCount?.let { put("page_count", it) }
                 put("progress", progress)
                 put("locator", locator)
                 // Reading moves last_read_at only, so sync can tell a new page from an edit to the book.

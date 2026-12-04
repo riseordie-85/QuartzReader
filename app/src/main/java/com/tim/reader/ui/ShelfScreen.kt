@@ -43,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import android.os.SystemClock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -167,12 +169,14 @@ internal fun BookPage(
     onSeriesWidgets: (Boolean) -> Unit = {},
     menu: List<Pair<String, () -> Unit>> = emptyList(),
     showCurrent: Boolean = true,
+    /** Shown as Up Next when nothing here has been started yet. */
+    upNext: Book? = null,
     onEmpty: (() -> Unit)? = null,
 ) {
     val items = remember(books, sort, seriesWidgets, state.series) {
         if (sort == null) books.map { ShelfItem.Single(it) } else shelfItems(books, sort, seriesWidgets, state)
     }
-    val current = remember(books, showCurrent) { if (showCurrent) currentlyReading(books) else null }
+    val current = remember(books, showCurrent, upNext) { if (showCurrent) currentlyReading(books) ?: upNext else null }
     // With series widgets, a series has its own row; without, it's one stacked cover in the grid.
     val stacks = if (seriesWidgets) items.filterIsInstance<ShelfItem.Stack>() else emptyList()
     val grid = if (seriesWidgets) items.filterIsInstance<ShelfItem.Single>() else items
@@ -425,13 +429,17 @@ fun QuartzToggle(on: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/** When the page on screen opened, so parts that only scroll into view later don't play the entrance. */
+val LocalPageOpenedAt = staticCompositionLocalOf { 0L }
+
 /**
- * Comes in from a little below as the page opens, one part after another. It plays once per
- * part, so scrolling back up doesn't replay it.
+ * Comes in from a little below as the page opens, one part after another. Only the parts there
+ * when the page opens play it, and only once, so scrolling never leaves gaps waiting to fill in.
  */
 @Composable
 fun Modifier.easeIn(order: Int): Modifier {
-    var played by rememberSaveable { mutableStateOf(false) }
+    val opened = LocalPageOpenedAt.current
+    var played by rememberSaveable { mutableStateOf(SystemClock.uptimeMillis() - opened > 600) }
     val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!played) {

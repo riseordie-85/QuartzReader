@@ -146,7 +146,8 @@ private fun HomeList(
     val sections = homeSections(state)
     val card = style.cardBar()
     val homeStats = rememberHomeStats(state, sections.any { HomeSection.of(it)?.isStats == true })
-    val columns = coverColumns(width.value - 2 * 16 * LocalScale.current, LocalScale.current)
+    val columns = DeviceSettings.booksPerRow(booksPerRowKey("home", ViewMode.Shelf))
+        ?: coverColumns(width.value - 2 * 16 * LocalScale.current, LocalScale.current)
     val ink = Color(style.widgetText)
     val bottom = LocalBottomBarSpace.current
 

@@ -6,6 +6,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -14,7 +18,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -254,6 +257,8 @@ private fun Library(
     }
 
     fun push(route: Route) {
+        // A quick second tap on the same thing doesn't open it twice.
+        if (stack.lastOrNull() == route) return
         stack.add(route)
     }
 
@@ -312,18 +317,31 @@ private fun Library(
         onSeriesEdit = { id -> push(Route.SeriesEditor(id)) },
     )
 
-    // Back follows the finger: the page shrinks a little as the gesture goes, then the one under it fades in.
-    var backProgress by remember { mutableFloatStateOf(0f) }
+    // Back follows the finger: the page shrinks a little as the gesture goes, then settles back
+    // while the page under it fades in.
+    val backProgress = remember { Animatable(0f) }
     PredictiveBackHandler(enabled = stack.size > 1) { events ->
         try {
-            events.collect { backProgress = it.progress }
+            events.collect { backProgress.snapTo(it.progress) }
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
         } finally {
-            backProgress = 0f
+            appScope.launch { backProgress.animateTo(0f, tween(280)) }
         }
     }
 
     val top = stack.last()
+    // Light pages get dark status bar icons; the black library frame and the readers get light ones.
+    val lightPage = top is Route.ThemeEditor || top is Route.PageSettings || top is Route.ShelfMaker ||
+        top is Route.InfoLookup || top == Route.Settings || top == Route.Shelves
+    val window = LocalActivity.current?.window
+    val view = LocalView.current
+    SideEffect {
+        window?.let { WindowCompat.getInsetsController(it, view) }?.apply {
+            isAppearanceLightStatusBars = lightPage
+            isAppearanceLightNavigationBars = lightPage
+        }
+    }
+
     val showNav = top == Route.Home || tabOf(top) != null
     val peek = remember { BookPeek() }
     // A book's details close when the page under them changes.
@@ -337,14 +355,15 @@ private fun Library(
         LocalBottomBarSpace provides if (showNav) (BOTTOM_BAR_SPACE_U * scale).dp else 0.dp,
         LocalBookPeek provides peek,
         LocalLibraryState provides state,
+        LocalPageOpenedAt provides remember(top) { android.os.SystemClock.uptimeMillis() },
     ) {
     AnimatedContent(
         targetState = top,
-        modifier = Modifier.graphicsLayer {
-            val shrink = 1f - 0.08f * backProgress
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            val shrink = 1f - 0.08f * backProgress.value
             scaleX = shrink
             scaleY = shrink
-            alpha = 1f - 0.3f * backProgress
+            alpha = 1f - 0.3f * backProgress.value
         },
         transitionSpec = {
             // A page opened over another grows in; going back, the page leaving shrinks away.
@@ -358,6 +377,7 @@ private fun Library(
         },
         label = "page",
     ) { shown ->
+    Box(Modifier.fillMaxSize()) {
     when (val route = shown) {
         Route.Home -> HomeScreen(
             state = state,
@@ -503,6 +523,19 @@ private fun Library(
             }
         }
         is Route.Reader -> BookReader(route.book, repository)
+    }
+    // The page on its way out takes no more taps, so nothing opens twice mid-change.
+    if (shown != top) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                },
+        )
+    }
     }
     }
     if (showNav && state.homeTheme != null) {

@@ -431,8 +431,8 @@ fun progressLine(book: Book): String =
 fun timeLeftLine(book: Book, speeds: ReadingSpeeds): String? {
     if (book.pageCount <= 0) return null
     return if (book.format.equals("EPUB", ignoreCase = true)) {
-        val left = book.pageCount - book.position + 1
-        if (left <= 0 || book.position <= 0) null else "${formatTimeLeft(left / speeds.positionsPerMinute)} left in book"
+        val left = book.pageCount * (1f - book.progress.coerceIn(0f, 1f))
+        if (left < 1f) null else "${formatTimeLeft(left / speeds.positionsPerMinute)} left in book"
     } else {
         imageTimeLeft(speeds, book.type, book.pageCount - book.position - 1)
     }
@@ -458,7 +458,8 @@ fun CurrentlyReadingWidget(book: Book, style: ShelfStyle, actions: BookActions, 
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(18.u)) {
             CoverTile(ShelfItem.Single(book), actions, Modifier.width(232.u), inCoverPane = true, showProgress = false)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                SectionPill("Currently Reading", style.section)
+                val started = book.lastReadAt != null
+                SectionPill(if (started) "Currently Reading" else "Up Next", style.section)
                 Spacer(Modifier.height(14.u))
                 Text(book.title, style = qz(44, FontWeight.Bold, ink), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.u))
                 if (book.author.isNotBlank()) {
@@ -471,7 +472,7 @@ fun CurrentlyReadingWidget(book: Book, style: ShelfStyle, actions: BookActions, 
                 Spacer(Modifier.weight(1f).heightIn(min = 16.u))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
                     QuartzButton("More Info", style.button, Modifier.weight(1f), textSize = 40) { actions.onDetails(book) }
-                    QuartzButton("Continue", style.button, Modifier.weight(1f), textSize = 40) { actions.onOpen(book) }
+                    QuartzButton(if (started) "Continue" else "Start", style.button, Modifier.weight(1f), textSize = 40) { actions.onOpen(book) }
                 }
             }
         }

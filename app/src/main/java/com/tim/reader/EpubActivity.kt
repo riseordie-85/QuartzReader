@@ -245,7 +245,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                             ReadingTracker.turn(this@EpubActivity, position, progress, atEnd)
                         }
                     }
-                    repository.savePosition(bookId, 0, progress, locator.toJSON().toString())
+                    repository.savePosition(bookId, 0, progress, locator.toJSON().toString(), pageCount = positions.takeIf { it > 0 })
                 }
             }
         }

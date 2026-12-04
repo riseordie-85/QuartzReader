@@ -73,15 +73,6 @@ val EDITOR_BUTTON_PADDING = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 fun EditorTheme(content: @Composable () -> Unit) {
-    // The panel is light in any system theme, so the status bar icons have to stay dark on it.
-    val window = LocalActivity.current?.window
-    val view = LocalView.current
-    DisposableEffect(window, view) {
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        val before = bars?.isAppearanceLightStatusBars
-        bars?.isAppearanceLightStatusBars = true
-        onDispose { if (before != null) bars?.isAppearanceLightStatusBars = before }
-    }
     val colors = lightColorScheme(
         primary = EditorColors.Accent,
         onPrimary = Color.White,

@@ -60,15 +60,6 @@ private val settingsFont get() = fontFamily("pack:NV Jost")
 
 @Composable
 fun SettingsTheme(content: @Composable () -> Unit) {
-    // White page in any system theme, so the status bar icons stay dark on it.
-    val window = LocalActivity.current?.window
-    val view = LocalView.current
-    DisposableEffect(window, view) {
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        val before = bars?.isAppearanceLightStatusBars
-        bars?.isAppearanceLightStatusBars = true
-        onDispose { if (before != null) bars?.isAppearanceLightStatusBars = before }
-    }
     val colors = lightColorScheme(
         primary = Color.Black,
         onPrimary = Color.White,
