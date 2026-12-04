@@ -64,6 +64,7 @@ import com.tim.reader.theme.GradientFill
 import com.tim.reader.theme.LedgeAlign
 import com.tim.reader.theme.Presets
 import com.tim.reader.theme.ShelfTheme
+import com.tim.reader.theme.look
 import com.tim.reader.theme.SolidFill
 import com.tim.reader.theme.TextLook
 import com.tim.reader.theme.ThemeFiles
@@ -108,7 +109,7 @@ private fun ContrastWarning(text: Long, behind: Fill) {
     if (lowContrast(text, behind)) ContrastNote()
 }
 
-/** A tiny shelf, so a style can be chosen by how it looks. */
+/** A tiny page, so a style can be chosen by how it looks. */
 @Composable
 fun StyleTile(
     name: String,
@@ -119,32 +120,14 @@ fun StyleTile(
     onDelete: (() -> Unit)?,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ThemedBackground(
-            style.background,
+        StyleThumbnail(
+            style.look,
             Modifier
                 .fillMaxWidth()
                 .height(92.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(if (selected) 3.dp else 1.dp, if (selected) EditorColors.Accent else EditorColors.Border, RoundedCornerShape(14.dp))
                 .clickable(onClick = onPick),
-        ) {
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(8.dp)
-                    .fillMaxWidth()
-                    .height(16.dp)
-                    .themedFill(style.header.fill, cornerShape(style.header.cornerDp)),
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 8.dp, end = 8.dp, bottom = 12.dp)
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .themedFill(style.ledge.fill, cornerShape(style.ledge.cornerDp)),
-            )
-        }
+            selected = selected,
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (onDelete != null) TextButton(onDelete) { Text("Delete") }

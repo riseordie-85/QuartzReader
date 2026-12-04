@@ -57,12 +57,83 @@ fun Level.blurDp(): Float = when (this) {
     Level.Most -> 44f
 }
 
+/** The built-in styles, designed for the 2.0 look. */
 object Styles {
+    private val black = PillLook(0xFF000000, 0xFFFFFFFF)
+
     /** Black and White: the default for Home and new shelves. */
     val blackAndWhite = ShelfStyle(
         background = Surface(0xFFE6E6E6),
         titleBar = Surface(0xFF000000),
         titleText = 0xFFFFFFFF,
+    )
+
+    /** Tim's Home mockup. */
+    val gold = ShelfStyle(
+        background = Surface(0xFFDDB43B),
+        titleBar = Surface(0xFF000000),
+        titleText = 0xFFFFFFFF,
+    )
+
+    /** Tim's shelf mockup. */
+    val purple = ShelfStyle(
+        background = Surface(0xFF7B2D94),
+        titleBar = Surface(0xFF8A33A6),
+        titleText = 0xFFFFFFFF,
+        section = PillLook(0xFFCDBE1F, 0xFF000000),
+        button = black,
+    )
+
+    val books = ShelfStyle(
+        background = Surface(0xFF4A2F86, image = "crystal", opacity = Level.Some),
+        titleBar = Surface(0xFF4A2F86, image = "crystal", blur = Level.More, opacity = Level.Most),
+        titleText = 0xFFFFFFFF,
+        section = PillLook(0xFF8E6CD8, 0xFFFFFFFF),
+        button = PillLook(0xFF4A2F86, 0xFFFFFFFF),
+    )
+
+    val comics = ShelfStyle(
+        background = Surface(0xFF1565C0, image = "comics", opacity = Level.Some),
+        titleBar = Surface(0xFF6A1B9A),
+        titleText = 0xFFFBFBFB,
+        section = PillLook(0xFFFFD400, 0xFF000000),
+        button = PillLook(0xFF1565C0, 0xFFFFFFFF),
+    )
+
+    val manga = ShelfStyle(
+        background = Surface(0xFF8C8C8C, image = "manga", opacity = Level.Some),
+        titleBar = Surface(0xFF000000, image = "manga", opacity = Level.Most),
+        titleText = 0xFFFFFFFF,
+        section = black,
+        button = black,
+    )
+
+    val manhwa = ShelfStyle(
+        background = Surface(0xFF0B1E3F, image = "manhwa", opacity = Level.Some),
+        titleBar = Surface(0xFF000000),
+        titleText = 0xFFFFFFFF,
+        section = PillLook(0xFF1874DC, 0xFFFFFFFF),
+        button = PillLook(0xFF1874DC, 0xFFFFFFFF),
+    )
+
+    val horror = ShelfStyle(
+        background = Surface(0xFF212A2B, image = "horror"),
+        titleBar = Surface(0xFF212A2B, image = "horror", blur = Level.Some, opacity = Level.More),
+        titleText = 0xFFC9D6D7,
+        widget = 0xFF1A1F20,
+        widgetText = 0xFFE0E6E6,
+        section = PillLook(0xFF8B1A1A, 0xFFFFFFFF),
+        button = PillLook(0xFF000000, 0xFFC9D6D7),
+    )
+
+    val romantasy = ShelfStyle(
+        background = Surface(0xFF140434, image = "romantasy"),
+        titleBar = Surface(0xFF140434, image = "romantasy", blur = Level.More, opacity = Level.More),
+        titleText = 0xFFF3FBBA,
+        widget = 0xFF1E0B3A,
+        widgetText = 0xFFF3FBBA,
+        section = PillLook(0xFF460B0B, 0xFFF3FBBA),
+        button = PillLook(0xFFF3FBBA, 0xFF140434),
     )
 }
 

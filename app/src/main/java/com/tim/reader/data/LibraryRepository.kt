@@ -12,6 +12,7 @@ import com.tim.reader.stats.EventRow
 import com.tim.reader.stats.ReadingHistory
 import com.tim.reader.theme.Presets
 import com.tim.reader.theme.ShelfTheme
+import com.tim.reader.theme.Styles
 import com.tim.reader.theme.ThemeJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -337,10 +338,10 @@ class LibraryRepository private constructor(context: Context) {
     private fun seedShelves() {
         if (setting(KEY_SEEDED) != null) return
         val seeds = listOf(
-            Triple("Books", Presets.books, BookType.Book),
-            Triple("Comics", Presets.comics, BookType.Comic),
-            Triple("Manga", Presets.manga, BookType.Manga),
-            Triple("Manhwa", Presets.manhwa, BookType.Manhwa),
+            Triple("Books", Presets.books.copy(style = Styles.books), BookType.Book),
+            Triple("Comics", Presets.comics.copy(style = Styles.comics), BookType.Comic),
+            Triple("Manga", Presets.manga.copy(style = Styles.manga), BookType.Manga),
+            Triple("Manhwa", Presets.manhwa.copy(style = Styles.manhwa), BookType.Manhwa),
         )
         db.beginTransaction()
         try {

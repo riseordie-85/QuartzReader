@@ -112,7 +112,9 @@ object ThemeFiles {
             theme.button.fill,
             theme.card?.fill,
         )
-        val images = fills.mapNotNull { (it as? ImageFill)?.name }.map { IMAGES to it }
+        val pictures = fills.mapNotNull { (it as? ImageFill)?.name } +
+            listOfNotNull(theme.style?.background?.image, theme.style?.titleBar?.image)
+        val images = pictures.map { IMAGES to it }
         val fonts = listOf(theme.title.font, theme.button.font).map { FONTS to it }
         return (images + fonts).filter { isImported(it.second) }.toSet()
     }

@@ -156,19 +156,23 @@ object Presets {
             textColor = 0xFF000000,
             iconColor = 0xFF000000,
         ),
+        style = Styles.blackAndWhite,
     )
 
     /** What Home and new shelves start with. */
     val default: ShelfTheme get() = blackAndWhite
 
+    // The 2.0 styles ride on their older looks, which only the 1.x parts still read.
     val all = listOf(
         "Black and White" to blackAndWhite,
-        "Books" to books,
-        "Comics" to comics,
-        "Manga" to manga,
-        "Manhwa" to manhwa,
-        "Horror" to horror,
-        "Romantasy" to romantasy,
+        "Gold" to blackAndWhite.copy(style = Styles.gold),
+        "Purple" to blackAndWhite.copy(style = Styles.purple),
+        "Books" to books.copy(style = Styles.books),
+        "Comics" to comics.copy(style = Styles.comics),
+        "Manga" to manga.copy(style = Styles.manga),
+        "Manhwa" to manhwa.copy(style = Styles.manhwa),
+        "Horror" to horror.copy(style = Styles.horror),
+        "Romantasy" to romantasy.copy(style = Styles.romantasy),
         "Silver Gloss" to silverGloss,
         "Brushed Metal" to brushedMetal,
         "Speed Lines" to speedLines,

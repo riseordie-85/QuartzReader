@@ -60,6 +60,7 @@ import com.tim.reader.library.LibraryOrganizer
 import com.tim.reader.theme.BookFonts
 import com.tim.reader.theme.Presets
 import com.tim.reader.theme.ShelfTheme
+import com.tim.reader.theme.look
 import com.tim.reader.theme.ThemeFiles
 import com.tim.reader.theme.ThemeJson
 import com.tim.reader.theme.cornerShape
@@ -330,38 +331,15 @@ private fun ThemesTab(state: LibraryState, onHomeStyle: () -> Unit) {
     }
 }
 
-/** A style shown as its header bar, with its name in the header's text color. */
+/** A style shown as a tiny page, with its name under it. */
 @Composable
 private fun HomeStyleTile(name: String, theme: ShelfTheme, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier
-            .border(if (selected) 3.dp else 1.dp, if (selected) Color.Black else SettingsColors.Line, shape)
-            .padding(6.dp)
-            .clickable(role = Role.RadioButton, onClickLabel = "Use $name on Home", onClick = onClick),
+    Column(
+        modifier.clickable(role = Role.RadioButton, onClickLabel = "Use $name on Home", onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val bar = cornerShape(theme.header.cornerDp.coerceAtMost(24f))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .themedFill(theme.background, RoundedCornerShape(10.dp))
-                .padding(6.dp)
-                .themedFill(theme.header.fill, bar)
-                .themedStroke(theme.header.stroke, bar),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                name,
-                color = Color(theme.header.textColor),
-                fontFamily = fontFamily(theme.title.font),
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        }
+        StyleThumbnail(theme.look, Modifier.fillMaxWidth().height(92.dp), selected = selected)
+        Text(name, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

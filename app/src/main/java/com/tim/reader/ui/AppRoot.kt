@@ -331,7 +331,7 @@ private fun Library(
 
     val top = stack.last()
     // Light pages get dark status bar icons; the black library frame and the readers get light ones.
-    val lightPage = top is Route.ThemeEditor || top is Route.PageSettings || top is Route.ShelfMaker ||
+    val lightPage = top is Route.PageSettings || top is Route.ShelfMaker ||
         top is Route.InfoLookup || top == Route.Settings || top == Route.Shelves
     val window = LocalActivity.current?.window
     val view = LocalView.current
@@ -446,11 +446,12 @@ private fun Library(
         is Route.ThemeEditor -> {
             val shelf = route.shelfId?.let { state.shelf(it) }
             val start = shelf?.theme ?: state.homeTheme ?: Presets.default
-            ThemeEditorScreen(
+            StyleEditorScreen(
                 name = shelf?.name ?: "Home",
                 start = start,
                 isHome = shelf == null,
                 state = state,
+                header = header,
                 onSave = { theme ->
                     stack.remove(route)
                     appScope.launch {
