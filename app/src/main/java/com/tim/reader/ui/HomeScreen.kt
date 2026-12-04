@@ -334,7 +334,7 @@ fun CoverPager(items: List<ShelfItem>, style: ShelfStyle, actions: BookActions, 
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 // No fill, so the cover takes the largest size that fits and sits right on the details.
-                CoverTile(item, actions, inCoverPane = true, showProgress = false)
+                CoverTile(item, actions, inCoverPane = true, showProgress = false, slot = "pane")
             }
             CoverInfoWidget(
                 item,

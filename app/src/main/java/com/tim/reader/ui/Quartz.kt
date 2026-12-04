@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -119,7 +121,7 @@ val LocalScreenScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null
 
 /** The cover last tapped, so the page it opens can fly that same cover in, and back again. */
 object CoverFlight {
-    var key: String? = null
+    var key: String? by mutableStateOf<String?>(null)
 
     /** The flying cover's key on a book's own page: the tapped one when it was this book's. */
     fun keyFor(bookId: String): String = key?.takeIf { it.endsWith("/$bookId") } ?: "details/$bookId"

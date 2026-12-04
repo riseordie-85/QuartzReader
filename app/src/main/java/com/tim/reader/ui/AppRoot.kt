@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -361,6 +362,8 @@ private fun Library(
         LocalLibraryState provides state,
         LocalPageOpenedAt provides remember(top) { android.os.SystemClock.uptimeMillis() },
     ) {
+    // Each page keeps its scroll and other saved state while another is on top of it.
+    val pageStates = rememberSaveableStateHolder()
     // Covers fly between pages: the same cover on both pages is one element while they change.
     SharedTransitionLayout(Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalSharedScope provides this) {
@@ -385,6 +388,7 @@ private fun Library(
         label = "page",
     ) { shown ->
     CompositionLocalProvider(LocalScreenScope provides this) {
+    pageStates.SaveableStateProvider(shown.toString()) {
     Box(Modifier.fillMaxSize()) {
     when (val route = shown) {
         Route.Home -> HomeScreen(
@@ -546,6 +550,7 @@ private fun Library(
                     }
                 },
         )
+    }
     }
     }
     }

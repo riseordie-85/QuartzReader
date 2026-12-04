@@ -348,7 +348,8 @@ fun CoverTile(
                     .background(Ink.copy(alpha = 0.35f)),
             )
         }
-        CoverImage(book, shape, Modifier.matchParentSize().sharedCover(flight))
+        // Only the cover that was tapped flies, so the same book elsewhere on two pages stays put.
+        CoverImage(book, shape, Modifier.matchParentSize().then(if (CoverFlight.key == flight) Modifier.sharedCover(flight) else Modifier))
         if (ring > 0f) {
             Box(
                 Modifier

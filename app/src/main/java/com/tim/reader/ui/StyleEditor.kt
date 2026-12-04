@@ -308,7 +308,7 @@ private fun StylePreview(name: String, style: ShelfStyle, state: LibraryState, i
         (state.recentlyRead + state.books).distinctBy { it.id }.take(4).map { ShelfItem.Single(it) }
     }
     // Sample covers do nothing when tapped.
-    CompositionLocalProvider(LocalBookPeek provides null, LocalCoverSelection provides null) {
+    CompositionLocalProvider(LocalBookPeek provides null, LocalCoverSelection provides null, LocalSharedScope provides null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(22.u)) {
             PageTitle(if (isHome) "Home" else name, style)
             Widget(style) {

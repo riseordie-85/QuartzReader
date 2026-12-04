@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,11 +89,13 @@ fun ShelvesListScreen(
             order.addAll(ids)
         }
     }
+    // The drag handler outlives recompositions, so it reads the shelves as they are now.
+    val currentShelves by rememberUpdatedState(state.shelves)
     fun finishDrag() {
         offset = 0f
         val dropped = dragging
         val ids = order.toList()
-        if (ids == state.shelves.map { it.id }) {
+        if (ids == currentShelves.map { it.id }) {
             dragging = null
             return
         }
@@ -105,6 +108,8 @@ fun ShelvesListScreen(
 
     val style = (state.homeTheme ?: Presets.default).look
     val ink = Color(style.widgetText)
+    // Read here, since the drag handler below isn't composable.
+    val rowGap = 20.u
     QuartzFrame(style, header) {
             Column(
                 Modifier
@@ -165,7 +170,7 @@ fun ShelvesListScreen(
                                         change.consume()
                                         offset += amount.y
                                         // Every row is one height plus the gap, so passing half of one swaps places.
-                                        val step = rowHeight + 20.u.toPx()
+                                        val step = rowHeight + rowGap.toPx()
                                         val at = order.indexOf(id)
                                         if (step > 0f && offset > step / 2 && at < order.lastIndex) {
                                             order.add(at + 1, order.removeAt(at))

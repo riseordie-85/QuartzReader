@@ -130,7 +130,10 @@ fun CoverInfoWidget(item: ShelfItem, style: ShelfStyle, actions: BookActions, mo
         Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
             when (item) {
                 is ShelfItem.Single -> {
-                    QuartzButton("Details", style.button, Modifier.weight(1f), textSize = 40) { actions.onDetails(item.book) }
+                    QuartzButton("Details", style.button, Modifier.weight(1f), textSize = 40) {
+                        CoverFlight.key = "pane/${item.book.id}"
+                        actions.onDetails(item.book)
+                    }
                     QuartzButton(openLabel(item.book), style.button, Modifier.weight(1f), textSize = 40) { item.activate(actions) }
                 }
                 is ShelfItem.Stack -> {
