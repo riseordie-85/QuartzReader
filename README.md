@@ -13,7 +13,8 @@ and tablets, and part of the Quartz family of apps.
 - **Opens what you have.** EPUB, CBZ, CBR, CB7, ZIP and PDF files, and folders of images.
 - **Series sorted for you.** Volumes are grouped into series by their file names, like v03, c001 or
   Chapter 45, and the library folder can be tidied to match.
-- **Shelves of your own.** Make shelves for anything, in shelf, grid or list view.
+- **Shelves of your own.** Each opens with what's being read on it, a widget for each series, then
+  every other book in one grid.
 - **Find anything.** Files, Library, Search and Stats sit along the bottom. Sort the Library by file name,
   title, author or date.
 - **Book details when you want them.** Look up missing descriptions and covers from Open Library,
@@ -55,10 +56,11 @@ and tablets, and part of the Quartz family of apps.
 
 ## Make it yours
 
-- Every shelf can have its own style: header, title, background, shelves, books, buttons and stats cards.
-- Start from Black and White, Books, Comics, Manga, Manhwa and more, or build your own in the style
-  editor with a live preview.
-- Export and import styles, and add your own fonts.
+- Every shelf can have its own style: a background color or picture with blur and opacity, and the
+  title bar, widget, section and button colors.
+- Suggested colors come from the background picture, and the page shows the style as you change it.
+- Start from Black and White, Gold, Purple, Books, Comics, Manga, Manhwa and more.
+- Export and import styles.
 
 ## Privacy
 

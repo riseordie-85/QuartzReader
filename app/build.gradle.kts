@@ -22,8 +22,8 @@ android {
         minSdk = 33
         targetSdk = 35
         // Raise the code with every release. The name matches the newest entry in CHANGELOG.md.
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 200
+        versionName = "2.0.0"
     }
 
     signingConfigs {

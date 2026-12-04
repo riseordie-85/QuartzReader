@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package com.tim.reader.ui
 
 import android.content.Context
@@ -12,6 +14,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -332,7 +336,7 @@ private fun Library(
     val top = stack.last()
     // Light pages get dark status bar icons; the black library frame and the readers get light ones.
     val lightPage = top is Route.PageSettings || top is Route.ShelfMaker ||
-        top is Route.InfoLookup || top == Route.Settings || top == Route.Shelves
+        top is Route.InfoLookup || top == Route.Settings
     val window = LocalActivity.current?.window
     val view = LocalView.current
     SideEffect {
@@ -357,6 +361,9 @@ private fun Library(
         LocalLibraryState provides state,
         LocalPageOpenedAt provides remember(top) { android.os.SystemClock.uptimeMillis() },
     ) {
+    // Covers fly between pages: the same cover on both pages is one element while they change.
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalSharedScope provides this) {
     AnimatedContent(
         targetState = top,
         modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -377,6 +384,7 @@ private fun Library(
         },
         label = "page",
     ) { shown ->
+    CompositionLocalProvider(LocalScreenScope provides this) {
     Box(Modifier.fillMaxSize()) {
     when (val route = shown) {
         Route.Home -> HomeScreen(
@@ -410,6 +418,7 @@ private fun Library(
         Route.Files -> FilesScreen(state, header, actions, filesPath) { uri -> scan(listOf(uri), emptyList(), inPlace = true) }
         Route.Shelves -> ShelvesListScreen(
             state = state,
+            header = header,
             onAllBooks = { push(Route.AllBooks) },
             onShelf = { push(Route.ShelfPages(it)) },
             onEditStyle = { push(Route.ThemeEditor(it)) },
@@ -537,6 +546,9 @@ private fun Library(
                     }
                 },
         )
+    }
+    }
+    }
     }
     }
     }

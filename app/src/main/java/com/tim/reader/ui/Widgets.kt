@@ -304,6 +304,8 @@ fun CoverTile(
     modifier: Modifier = Modifier,
     inCoverPane: Boolean = false,
     showProgress: Boolean = true,
+    /** Where on the page this cover is, so the same book in two places flies from the one tapped. */
+    slot: String = "",
 ) {
     val selection = if (inCoverPane) null else LocalCoverSelection.current
     val peek = if (inCoverPane) null else LocalBookPeek.current
@@ -314,18 +316,23 @@ fun CoverTile(
         is ShelfItem.Stack -> item.volumes.first() to item.series.title
     }
     val shape = RoundedCornerShape(20.u)
+    val flight = "$slot/${book.id}"
     Box(
         modifier
             .aspectRatio(COVER_RATIO)
             .bounceClick(
                 label = label,
                 onLongClick = {
+                    CoverFlight.key = flight
                     when (item) {
                         is ShelfItem.Single -> actions.onDetails(item.book)
                         is ShelfItem.Stack -> actions.onSeriesEdit(item.series.id)
                     }
                 },
-                onClick = { tapItem(item, selection, peek, actions) },
+                onClick = {
+                    CoverFlight.key = flight
+                    tapItem(item, selection, peek, actions)
+                },
             ),
     ) {
         if (item is ShelfItem.Stack) {
@@ -341,7 +348,7 @@ fun CoverTile(
                     .background(Ink.copy(alpha = 0.35f)),
             )
         }
-        CoverImage(book, shape, Modifier.matchParentSize())
+        CoverImage(book, shape, Modifier.matchParentSize().sharedCover(flight))
         if (ring > 0f) {
             Box(
                 Modifier
@@ -398,11 +405,11 @@ private fun CountBadge(count: Int, modifier: Modifier) {
 
 /** A row of covers, the same width as a full row even when there are fewer. */
 @Composable
-fun CoverRow(items: List<ShelfItem>, columns: Int, actions: BookActions, modifier: Modifier = Modifier) {
+fun CoverRow(items: List<ShelfItem>, columns: Int, actions: BookActions, modifier: Modifier = Modifier, slot: String = "") {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COVER_GAP.u)) {
         items.take(columns).forEach { item ->
             androidx.compose.runtime.key(item.key) {
-                CoverTile(item, actions, Modifier.weight(1f))
+                CoverTile(item, actions, Modifier.weight(1f), slot = slot)
             }
         }
         repeat(columns - items.size.coerceAtMost(columns)) { Spacer(Modifier.weight(1f)) }
@@ -458,7 +465,7 @@ fun CurrentlyReadingWidget(book: Book, style: ShelfStyle, actions: BookActions, 
     Widget(style, modifier) {
         // As tall as the cover, or the words if they need more, so the buttons sit at the bottom.
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(18.u)) {
-            CoverTile(ShelfItem.Single(book), actions, Modifier.width(232.u), inCoverPane = true, showProgress = false)
+            CoverTile(ShelfItem.Single(book), actions, Modifier.width(232.u), inCoverPane = true, showProgress = false, slot = "current")
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 val started = book.lastReadAt != null
                 SectionPill(if (started) "Currently Reading" else "Up Next", style.section)
@@ -473,7 +480,10 @@ fun CurrentlyReadingWidget(book: Book, style: ShelfStyle, actions: BookActions, 
                 }
                 Spacer(Modifier.weight(1f).heightIn(min = 16.u))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.u)) {
-                    QuartzButton("More Info", style.button, Modifier.weight(1f), textSize = 40) { actions.onDetails(book) }
+                    QuartzButton("More Info", style.button, Modifier.weight(1f), textSize = 40) {
+                        CoverFlight.key = "current/${book.id}"
+                        actions.onDetails(book)
+                    }
                     QuartzButton(if (started) "Continue" else "Start", style.button, Modifier.weight(1f), textSize = 40) { actions.onOpen(book) }
                 }
             }

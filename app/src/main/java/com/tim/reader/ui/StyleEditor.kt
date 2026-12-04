@@ -806,3 +806,30 @@ private fun GradientBar(value: Float, colors: List<Color>, thumb: Color, label: 
         drawCircle(Paper, r - border.toPx() * 1.5f, Offset(cx, size.height / 2), style = Stroke(border.toPx() * 0.6f))
     }
 }
+
+/** A tiny page, so a style can be chosen by how it looks. */
+@Composable
+fun StyleTile(
+    name: String,
+    style: ShelfTheme,
+    selected: Boolean = false,
+    modifier: Modifier,
+    onPick: () -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        StyleThumbnail(
+            style.look,
+            Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .bounceClick(label = name, onClick = onPick),
+            selected = selected,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (onDelete != null) TextButton(onDelete) { Text("Delete") }
+        }
+    }
+}

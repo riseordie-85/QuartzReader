@@ -255,7 +255,7 @@ private fun LazyItemScope.GridRow(
             .background(Color(style.widget), shape)
             .padding(start = 16.u, end = 16.u, top = if (first) 16.u else 13.u, bottom = if (last) 16.u else 13.u),
     ) {
-        CoverRow(row, columns, actions)
+        CoverRow(row, columns, actions, slot = "grid")
     }
 }
 
@@ -264,7 +264,7 @@ private fun LazyItemScope.GridRow(
 private fun SeriesWidget(stack: ShelfItem.Stack, style: ShelfStyle, columns: Int, actions: BookActions, modifier: Modifier) {
     Widget(style, modifier) {
         SectionPill(stack.series.title, style.section, trailing = "View All") { actions.onSeries(stack.series.id) }
-        CoverRow(stack.volumes.map { ShelfItem.Single(it) }, columns, actions)
+        CoverRow(stack.volumes.map { ShelfItem.Single(it) }, columns, actions, slot = "series:${stack.series.id}")
     }
 }
 
@@ -452,39 +452,6 @@ fun Modifier.easeIn(order: Int): Modifier {
     return this.graphicsLayer {
         alpha = progress.value
         translationY = (1f - progress.value) * rise
-    }
-}
-
-// ---- The old look's shelf-to-shelf bar, still drawn by the style editor's preview until it's redone ----
-
-class ShelfNeighbors(val previous: String, val next: String, val onPrevious: () -> Unit, val onNext: () -> Unit)
-
-@Composable
-fun BottomBar(neighbors: ShelfNeighbors, theme: ShelfTheme, modifier: Modifier) {
-    val look = theme.bottom
-    val font = theme.title.copy(sizeSp = 20f, color = look.labelColor, stroke = null, shadow = null)
-    val labelBack = look.labelFill?.let {
-        Modifier
-            .themedFill(it, RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-    } ?: Modifier
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(look.heightDp.dp)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(look.fadeColor)))),
-    ) {
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ThemedText(neighbors.previous, font, labelBack.clickable(onClickLabel = "Previous shelf", onClick = neighbors.onPrevious))
-            ThemedText(neighbors.next, font, labelBack.clickable(onClickLabel = "Next shelf", onClick = neighbors.onNext))
-        }
     }
 }
 

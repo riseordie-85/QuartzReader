@@ -92,7 +92,7 @@ fun BookDetailsScreen(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             cover?.let {
-                Image(bitmap = it, contentDescription = book.title, modifier = Modifier.width(120.dp))
+                Image(bitmap = it, contentDescription = book.title, modifier = Modifier.width(120.dp).sharedCover(CoverFlight.keyFor(book.id)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(book.title, style = MaterialTheme.typography.titleLarge)

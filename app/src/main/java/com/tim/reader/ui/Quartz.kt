@@ -1,5 +1,8 @@
 package com.tim.reader.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -107,6 +110,28 @@ fun Modifier.bounceClick(
             onLongClick = onLongClick,
             onClick = onClick,
         )
+}
+
+// ---- Covers that fly between pages ----------------------------------------------------------
+
+val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
+val LocalScreenScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** The cover last tapped, so the page it opens can fly that same cover in, and back again. */
+object CoverFlight {
+    var key: String? = null
+
+    /** The flying cover's key on a book's own page: the tapped one when it was this book's. */
+    fun keyFor(bookId: String): String = key?.takeIf { it.endsWith("/$bookId") } ?: "details/$bookId"
+}
+
+/** Lets a cover fly between pages: the same [key] on both pages makes it one element. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.sharedCover(key: String): Modifier {
+    val shared = LocalSharedScope.current ?: return this
+    val screen = LocalScreenScope.current ?: return this
+    return with(shared) { this@sharedCover.sharedElement(rememberSharedContentState(key), screen) }
 }
 
 /** A soft shadow under a card or button, unless the style turns shadows off. */

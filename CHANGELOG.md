@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0
+
+A new look, after Quartz Lore: simpler, cleaner and full of small animations.
+
+### Look and feel
+- Open Sans throughout, a black header and bottom bar, and every page on a rounded card.
+- Pages fade and scale into each other, follow the back gesture, and their widgets ease in.
+- Covers fly into a book's details, and every cover, button and icon springs when pressed.
+
+### Shelves
+- No more ledges or swiping between shelves. A shelf opens with what's being read on it, then a
+  widget for each series with View All, then every other book in one grid.
+- Sort sits in the title bar: New/Old, Old/New, Title, Author, File Name, Last Read and Progress,
+  with a Series Widgets switch to show series as single stacked covers instead.
+- Covers show a small circle with how much has been read, and series show how many volumes they have.
+- Series pages show Up Next before a series has been started.
+
+### Home
+- Currently Reading with More Info and Continue, page or percentage and time left.
+- Recently Read, the Read List and shelf rows as widgets with View All, and shelf buttons that
+  show their shelf's picture.
+- Files, Search, Stats, Goals, Achievements and Shelves share the new look.
+
+### Styles
+- A simpler style editor: the page shows the style as it changes, with background color and
+  picture (blur and opacity), title bar, widget, section and button colors, and dropshadow.
+- Suggested colors come from the background picture.
+- The built-in styles are redesigned, with Gold and Purple added. Older styles carry over.
+
 ## 1.0.0
 
 The first release of Quartz Reader: one library for ebooks, comics, manga and manhwa.

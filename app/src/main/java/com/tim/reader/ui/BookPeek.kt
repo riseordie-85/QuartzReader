@@ -87,30 +87,6 @@ fun bookFacts(book: Book, state: LibraryState?): List<String> {
 /** "Continue" for a book that's been started, or "Open". */
 private fun openLabel(book: Book) = if (book.lastReadAt != null && book.progress < 0.995f) "Continue" else "Open"
 
-/** A rounded button in a card's text color: filled for the main action, outlined for the rest. */
-@Composable
-fun CardButton(text: String, color: Color, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = cornerShape(18f)
-    Box(
-        modifier
-            .heightIn(min = 44.dp)
-            .background(if (filled) color else Color.Transparent, shape)
-            .border(2.dp, color, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = if (filled) contrastOn(color) else color,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 /**
  * The split view's details under the large cover: the title, its facts and a few lines of its
  * description, with buttons to open it or see everything about it.

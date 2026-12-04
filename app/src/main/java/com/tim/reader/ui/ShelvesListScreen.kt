@@ -56,11 +56,14 @@ import androidx.compose.ui.zIndex
 import com.tim.reader.data.LibraryRepository
 import com.tim.reader.data.LibraryState
 import com.tim.reader.data.Shelf
+import com.tim.reader.theme.Presets
+import com.tim.reader.theme.look
 import kotlinx.coroutines.launch
 
 @Composable
 fun ShelvesListScreen(
     state: LibraryState,
+    header: HeaderActions,
     onAllBooks: () -> Unit,
     onShelf: (String) -> Unit,
     onEditStyle: (String) -> Unit,
@@ -100,35 +103,36 @@ fun ShelvesListScreen(
         }
     }
 
-    SettingsTheme {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+    val style = (state.homeTheme ?: Presets.default).look
+    val ink = Color(style.widgetText)
+    QuartzFrame(style, header) {
             Column(
                 Modifier
-                    .widthIn(max = 900.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(top = 22.u, bottom = 24.u),
+                verticalArrangement = Arrangement.spacedBy(24.u),
             ) {
-                SettingsTitleBar("Shelves")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsButton("New shelf", Modifier.weight(1f), primary = true, onClick = onNewShelf)
-                    SettingsButton("Library (${state.books.size})", Modifier.weight(1f), onClick = onAllBooks)
+                PageTitle("Shelves", style, Modifier.easeIn(0))
+                Row(Modifier.easeIn(1), horizontalArrangement = Arrangement.spacedBy(16.u)) {
+                    QuartzButton("New Shelf", style.button, Modifier.weight(1f), onClick = onNewShelf)
+                    QuartzButton("Library (${state.books.size})", style.button, Modifier.weight(1f), onClick = onAllBooks)
                 }
-                SettingsCard("Your shelves", "Drag a shelf by its handle to change the order of Home's buttons and the swipe between shelves.") {
-                    if (order.isEmpty()) SettingsHint("No shelves yet.")
+                Widget(style, Modifier.easeIn(2)) {
+                    SectionPill("Your Shelves", style.section)
+                    Text(
+                        "Drag a shelf by its handle to change the order of Home's buttons.",
+                        style = qz(32, FontWeight.Normal, ink.copy(alpha = 0.7f)),
+                        modifier = Modifier.padding(horizontal = 12.u),
+                    )
+                    if (order.isEmpty()) Text("No shelves yet.", style = qz(36, FontWeight.Normal, ink), modifier = Modifier.padding(12.u))
                     order.forEachIndexed { index, id ->
                         val shelf = state.shelf(id) ?: return@forEachIndexed
                         key(id) {
                             val isDragging = dragging == id
                             ShelfRowEditor(
                                 shelf = shelf,
+                                ink = ink,
                                 count = state.shelfBooks[shelf.id]?.size ?: 0,
                                 modifier = Modifier
                                     .zIndex(if (isDragging) 1f else 0f)
@@ -161,7 +165,7 @@ fun ShelvesListScreen(
                                         change.consume()
                                         offset += amount.y
                                         // Every row is one height plus the gap, so passing half of one swaps places.
-                                        val step = rowHeight + 10.dp.toPx()
+                                        val step = rowHeight + 20.u.toPx()
                                         val at = order.indexOf(id)
                                         if (step > 0f && offset > step / 2 && at < order.lastIndex) {
                                             order.add(at + 1, order.removeAt(at))
@@ -182,7 +186,7 @@ fun ShelvesListScreen(
                     }
                 }
             }
-        }
+    }
 
         renaming?.let { shelf ->
             NameDialog("Rename shelf", shelf.name, { renaming = null }) { name ->
@@ -204,12 +208,12 @@ fun ShelvesListScreen(
                 dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
             )
         }
-    }
 }
 
 @Composable
 private fun ShelfRowEditor(
     shelf: Shelf,
+    ink: Color,
     count: Int,
     modifier: Modifier,
     handle: Modifier,
@@ -223,42 +227,52 @@ private fun ShelfRowEditor(
     Row(
         modifier
             .fillMaxWidth()
-            .background(Color.White, RoundedCornerShape(12.dp))
-            .border(2.dp, SettingsColors.Ink, RoundedCornerShape(12.dp))
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+            .padding(vertical = 4.u),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.u),
     ) {
-        Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
-            GlyphIcon(Glyph.Handle, SettingsColors.Ink, Modifier.size(22.dp))
+        Box(handle.size(80.u), contentAlignment = Alignment.Center) {
+            GlyphIcon(Glyph.Handle, ink, Modifier.size(44.u))
         }
+        StyleThumbnail(
+            shelf.theme.look,
+            Modifier
+                .size(110.u, 140.u)
+                .bounceClick(label = "Open ${shelf.name}", onClick = onOpen),
+        )
         Column(
             Modifier
                 .weight(1f)
-                .clickable(onClickLabel = "Open ${shelf.name}", onClick = onOpen)
-                .padding(vertical = 10.dp),
+                .bounceClick(pressedScale = 0.97f, label = "Open ${shelf.name}", onClick = onOpen),
         ) {
-            Text(shelf.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (count == 1) "1 book" else "$count books", color = SettingsColors.Muted, fontSize = 13.sp)
+            Text(shelf.name, style = qz(42, FontWeight.Bold, ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (count == 1) "1 book" else "$count books", style = qz(32, FontWeight.Normal, ink.copy(alpha = 0.7f)))
         }
         Box {
-            SettingsButton("Edit", Modifier.padding(end = 4.dp)) { menu = true }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Rename") }, onClick = {
+            Text(
+                "Edit",
+                style = qz(36, FontWeight.Bold, ink),
+                modifier = Modifier
+                    .bounceClick(pressedScale = 0.9f, label = "Edit ${shelf.name}") { menu = true }
+                    .padding(horizontal = 18.u, vertical = 12.u),
+            )
+            QuartzMenu(menu, { menu = false }) {
+                MenuRow("Rename") {
                     menu = false
                     onRename()
-                })
-                DropdownMenuItem(text = { Text("Add or remove books") }, onClick = {
+                }
+                MenuRow("Add or Remove Books") {
                     menu = false
                     onChooseBooks()
-                })
-                DropdownMenuItem(text = { Text("Edit style") }, onClick = {
+                }
+                MenuRow("Edit Style") {
                     menu = false
                     onStyle()
-                })
-                DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                }
+                MenuRow("Delete") {
                     menu = false
                     onDelete()
-                })
+                }
             }
         }
     }

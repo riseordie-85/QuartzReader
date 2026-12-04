@@ -187,7 +187,7 @@ private fun HomeList(
                     item(key = key) {
                         Widget(style, Modifier.easeIn(order).animateItem()) {
                             SectionPill(shelf.name, style.section, trailing = "View All") { onShelf(shelf.id) }
-                            if (books.isEmpty()) Hint("No books on this shelf yet") else CoverRow(books, columns, actions)
+                            if (books.isEmpty()) Hint("No books on this shelf yet") else CoverRow(books, columns, actions, slot = key)
                         }
                     }
                 }
@@ -203,7 +203,7 @@ private fun HomeList(
                         Widget(style, Modifier.easeIn(order).animateItem()) {
                             SectionPill("Recently Read", style.section, trailing = "View All", onTrailing = onRecentlyRead)
                             when {
-                                recent.isNotEmpty() -> CoverRow(recent, columns, actions)
+                                recent.isNotEmpty() -> CoverRow(recent, columns, actions, slot = key)
                                 state.books.isEmpty() -> Hint("Tap the import button to add your first book")
                                 else -> Hint("Books you open appear here")
                             }
@@ -213,7 +213,7 @@ private fun HomeList(
                         val readList = state.readList.take(columns).map { ShelfItem.Single(it) }
                         Widget(style, Modifier.easeIn(order).animateItem()) {
                             SectionPill("Read List", style.section, trailing = "View All", onTrailing = onReadList)
-                            if (readList.isEmpty()) Hint("Hold a book to add it here") else CoverRow(readList, columns, actions)
+                            if (readList.isEmpty()) Hint("Hold a book to add it here") else CoverRow(readList, columns, actions, slot = key)
                         }
                     }
                     HomeSection.ShelfButtons -> if (state.shelves.isNotEmpty()) {
@@ -281,49 +281,6 @@ fun ShelfButton(name: String, shelf: ShelfStyle, home: ShelfStyle, modifier: Mod
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 20.u),
-        )
-    }
-}
-
-/** The 1.x shelf button, still used by the goals page and the style editor's preview until they're redone. */
-@Composable
-fun ShelfButton(name: String, look: ButtonLook, modifier: Modifier, onClick: () -> Unit) {
-    val shape = cornerShape(look.cornerDp)
-    Box(
-        modifier
-            .height(76.dp)
-            .themedShadow(look.shadow, shape)
-            .themedFill(look.fill, shape)
-            .themedStroke(look.stroke, shape)
-            .clickable(onClickLabel = name, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        val style = TextStyle(
-            fontFamily = fontFamily(look.font),
-            fontSize = 26.sp,
-            fontWeight = if (look.bold) FontWeight.Bold else FontWeight.Normal,
-            fontStyle = if (look.italic) FontStyle.Italic else FontStyle.Normal,
-        )
-        val outline = look.textStroke
-        if (outline != null) {
-            // The outline is the same words drawn as a stroke underneath, twice as wide since half falls inside.
-            val width = with(LocalDensity.current) { outline.widthDp.dp.toPx() * 2 }
-            Text(
-                text = name,
-                color = Color(outline.color),
-                style = style.copy(drawStyle = Stroke(width = width, join = StrokeJoin.Round)),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-        }
-        Text(
-            text = name,
-            color = Color(look.textColor),
-            style = style,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp),
         )
     }
 }
