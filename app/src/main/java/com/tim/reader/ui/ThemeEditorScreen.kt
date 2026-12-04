@@ -125,6 +125,7 @@ fun StyleTile(
             Modifier
                 .fillMaxWidth()
                 .height(92.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onPick),
             selected = selected,
         )

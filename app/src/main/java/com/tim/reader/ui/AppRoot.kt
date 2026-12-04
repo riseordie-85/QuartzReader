@@ -452,6 +452,7 @@ private fun Library(
                 isHome = shelf == null,
                 state = state,
                 header = header,
+                shelfId = shelf?.id,
                 onSave = { theme ->
                     stack.remove(route)
                     appScope.launch {

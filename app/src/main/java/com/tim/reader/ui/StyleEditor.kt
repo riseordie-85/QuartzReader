@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -134,6 +136,8 @@ fun StyleEditorScreen(
     header: HeaderActions,
     onSave: (ShelfTheme) -> Unit,
     onClose: () -> Unit,
+    /** The shelf being edited, left out of Use on Shelves since Save already covers it. */
+    shelfId: String? = null,
 ) {
     val context = LocalContext.current
     val repository = remember { LibraryRepository.get(context) }
@@ -142,6 +146,22 @@ fun StyleEditorScreen(
     var style by remember { mutableStateOf(start.look) }
     var naming by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
+    // Kept here, not in the panel, so folding or turning the screen doesn't close an open color.
+    var editing by remember { mutableStateOf<ColorSlot?>(null) }
+    val panelScroll = rememberScrollState()
+    // The header still works, but asks first when there are changes that would be lost.
+    var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun guard(go: () -> Unit): () -> Unit = {
+        if (base == start && style == start.look) go() else leaving = go
+    }
+    val guarded = HeaderActions(
+        onHome = guard(header.onHome),
+        onImport = guard(header.onImport),
+        onShelves = guard(header.onShelves),
+        onSettings = guard(header.onSettings),
+        onSearch = guard(header.onSearch),
+        onSync = guard(header.onSync),
+    )
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
@@ -174,7 +194,7 @@ fun StyleEditorScreen(
         }
     }
 
-    QuartzFrame(style, header) {
+    QuartzFrame(style, guarded) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 700.dp
             val preview: @Composable (Modifier) -> Unit = { modifier ->
@@ -183,6 +203,9 @@ fun StyleEditorScreen(
             val panel: @Composable (Modifier) -> Unit = { modifier ->
                 StylePanel(
                     style = style,
+                    editing = editing,
+                    onEditing = { editing = it },
+                    scroll = panelScroll,
                     isHome = isHome,
                     presets = Presets.all + state.userPresets,
                     onPreset = { theme ->
@@ -211,6 +234,21 @@ fun StyleEditorScreen(
                 }
             }
         }
+    }
+
+    leaving?.let { go ->
+        AlertDialog(
+            onDismissRequest = { leaving = null },
+            title = { Text("Leave without saving?") },
+            text = { Text("The changes to this style will be lost.") },
+            confirmButton = {
+                TextButton({
+                    leaving = null
+                    go()
+                }) { Text("Leave") }
+            },
+            dismissButton = { TextButton({ leaving = null }) { Text("Stay") } },
+        )
     }
 
     if (naming) {
@@ -242,7 +280,7 @@ fun StyleEditorScreen(
             title = { Text("Use on other shelves") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    state.shelves.forEach { shelf ->
+                    state.shelves.filter { it.id != shelfId }.forEach { shelf ->
                         ToggleRow(shelf.name, shelf.id in chosen) { on ->
                             if (on) chosen.add(shelf.id) else chosen.remove(shelf.id)
                         }
@@ -289,6 +327,9 @@ private fun StylePreview(name: String, style: ShelfStyle, state: LibraryState, i
 @Composable
 private fun StylePanel(
     style: ShelfStyle,
+    editing: ColorSlot?,
+    onEditing: (ColorSlot?) -> Unit,
+    scroll: androidx.compose.foundation.ScrollState,
     isHome: Boolean,
     presets: List<Pair<String, ShelfTheme>>,
     onPreset: (ShelfTheme) -> Unit,
@@ -301,11 +342,12 @@ private fun StylePanel(
     onSave: () -> Unit,
     modifier: Modifier,
 ) {
-    var editing by remember { mutableStateOf<ColorSlot?>(null) }
     val suggestions = rememberImageColors(style.background.image)
     val shape = RoundedCornerShape(34.u)
     val latest by rememberUpdatedState(style)
 
+    // The editor's own panel keeps its shadow whatever the style's Dropshadow says.
+    CompositionLocalProvider(LocalShadows provides true) {
     Column(
         modifier
             .quartzShadow(shape, 10.u)
@@ -315,12 +357,12 @@ private fun StylePanel(
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 30.u, vertical = 10.u),
         ) {
             Text("Start From", style = qz(44), modifier = Modifier.padding(top = 22.u, bottom = 16.u))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.u)) {
-                presets.forEach { (label, theme) -> PresetChip(label, theme.look) { onPreset(theme) } }
+                presets.forEach { (label, theme) -> androidx.compose.runtime.key(label) { PresetChip(label, theme.look) { onPreset(theme) } } }
             }
             Spacer(Modifier.height(22.u))
             DottedDivider()
@@ -328,7 +370,11 @@ private fun StylePanel(
             ColorRows(ColorSlot.Background, style, editing, suggestions, { editing = it }) { onChange(latest.with(ColorSlot.Background, it)) }
             DottedDivider()
             Text("Background Picture", style = qz(44), modifier = Modifier.padding(top = 26.u, bottom = 16.u))
-            PictureStrip(style.background.image) { picked -> onChange(latest.copy(background = latest.background.copy(image = picked))) }
+            PictureStrip(style.background.image) { picked ->
+                // A title bar showing the picture follows it, or drops it when there's none.
+                val bar = latest.titleBar
+                onChange(latest.copy(background = latest.background.copy(image = picked), titleBar = if (bar.image != null) bar.copy(image = picked) else bar))
+            }
             AnimatedVisibility(style.background.image != null) {
                 Column {
                     LevelRow("Blur", style.background.blur) { onChange(latest.copy(background = latest.background.copy(blur = it))) }
@@ -341,23 +387,18 @@ private fun StylePanel(
             ColorRows(ColorSlot.TitleBar, style, editing, suggestions, { editing = it }) { onChange(latest.with(ColorSlot.TitleBar, it)) }
             DottedDivider()
             ColorRows(ColorSlot.TitleText, style, editing, suggestions, { editing = it }) { onChange(latest.with(ColorSlot.TitleText, it)) }
-            if (style.background.image != null) {
+            if (style.background.image != null || style.titleBar.image != null) {
                 DottedDivider()
-                SettingRow("Title Bar Overlay") {
-                    QuartzToggle(
-                        style.titleBar.image != null,
-                        Modifier.bounceClick(label = "Title Bar Overlay") {
-                            val bar = latest.titleBar
-                            onChange(
-                                latest.copy(
-                                    titleBar = if (bar.image != null) {
-                                        bar.copy(image = null)
-                                    } else {
-                                        bar.copy(image = latest.background.image, mode = latest.background.mode, tileScale = latest.background.tileScale, blur = Level.More, opacity = Level.Most)
-                                    },
-                                ),
-                            )
-                        },
+                ToggleSettingRow("Title Bar Overlay", style.titleBar.image != null) {
+                    val bar = latest.titleBar
+                    onChange(
+                        latest.copy(
+                            titleBar = if (bar.image != null || latest.background.image == null) {
+                                bar.copy(image = null)
+                            } else {
+                                bar.copy(image = latest.background.image, mode = latest.background.mode, tileScale = latest.background.tileScale, blur = Level.More, opacity = Level.Most)
+                            },
+                        ),
                     )
                 }
                 AnimatedVisibility(style.titleBar.image != null) {
@@ -380,14 +421,10 @@ private fun StylePanel(
                 ColorRows(slot, style, editing, suggestions, { editing = it }) { onChange(latest.with(slot, it)) }
             }
             DottedDivider()
-            SettingRow("Dropshadow") {
-                QuartzToggle(style.shadows, Modifier.bounceClick(label = "Dropshadow") { onChange(latest.copy(shadows = !latest.shadows)) })
-            }
+            ToggleSettingRow("Dropshadow", style.shadows) { onChange(latest.copy(shadows = !latest.shadows)) }
             if (!isHome) {
                 DottedDivider()
-                SettingRow("Picture on Home Button") {
-                    QuartzToggle(style.buttonImage, Modifier.bounceClick(label = "Picture on Home Button") { onChange(latest.copy(buttonImage = !latest.buttonImage)) })
-                }
+                ToggleSettingRow("Picture on Home Button", style.buttonImage) { onChange(latest.copy(buttonImage = !latest.buttonImage)) }
             }
             DottedDivider()
             Row(
@@ -418,6 +455,7 @@ private fun StylePanel(
             QuartzButton("Cancel", PillLook(0xFFE6E6E6, 0xFF000000), Modifier.weight(1f), onClick = onCancel)
             QuartzButton("Save", PillLook(0xFF000000, 0xFFFFFFFF), Modifier.weight(1f), onClick = onSave)
         }
+    }
     }
 }
 
@@ -450,6 +488,21 @@ private fun SettingRow(label: String, control: @Composable () -> Unit) {
     ) {
         Text(label, style = qz(44), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         control()
+    }
+}
+
+/** A switch row: the whole row turns it on and off, and says which it is. */
+@Composable
+private fun ToggleSettingRow(label: String, on: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = on, role = Role.Switch, onValueChange = { onToggle() })
+            .padding(vertical = 22.u),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = qz(44), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        QuartzToggle(on)
     }
 }
 
@@ -522,10 +575,11 @@ fun StyleThumbnail(style: ShelfStyle, modifier: Modifier, selected: Boolean = fa
         style.background,
         RoundedCornerShape(24.u),
         modifier.border(if (selected) 8.u else 3.u, if (selected) Color(0xFF4C8DFF) else Ink, RoundedCornerShape(24.u)),
+        thumbnail = true,
     ) {
         Column(Modifier.fillMaxSize().padding(14.u), verticalArrangement = Arrangement.spacedBy(10.u)) {
             Box(Modifier.fillMaxWidth().height(24.u).background(Ink, RoundedCornerShape(12.u)))
-            SurfaceBox(style.titleBar, RoundedCornerShape(12.u), Modifier.fillMaxWidth().height(30.u))
+            SurfaceBox(style.titleBar, RoundedCornerShape(12.u), Modifier.fillMaxWidth().height(30.u), thumbnail = true)
             Box(Modifier.fillMaxWidth().weight(1f).background(Color(style.widget), RoundedCornerShape(14.u))) {
                 Box(
                     Modifier
@@ -558,7 +612,9 @@ private fun PictureStrip(selected: String?, onPick: (String?) -> Unit) {
             }
         }
     }
-    val names = remember(imported) { ThemeImages.builtIn.map { it.first } + ThemeFiles.images() }
+    val names by produceState(ThemeImages.builtIn.map { it.first }, imported) {
+        value = withContext(Dispatchers.IO) { ThemeImages.builtIn.map { it.first } + ThemeFiles.images() }
+    }
     val shape = RoundedCornerShape(20.u)
     Row(
         Modifier
@@ -577,7 +633,7 @@ private fun PictureStrip(selected: String?, onPick: (String?) -> Unit) {
         ) {
             Text("None", style = qz(30))
         }
-        names.forEach { name ->
+        names.forEach { name -> androidx.compose.runtime.key(name) {
             val image by rememberThemeImage(name, thumbnail = true)
             Box(
                 Modifier
@@ -589,7 +645,7 @@ private fun PictureStrip(selected: String?, onPick: (String?) -> Unit) {
             ) {
                 image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
-        }
+        } }
         Box(
             Modifier
                 .size(130.u, 170.u)
@@ -704,13 +760,13 @@ private fun ColorEditor(color: Color, suggestions: List<Color>, onChange: (Color
             colors = listOf(0f, 60f, 120f, 180f, 240f, 300f, 360f).map { make(it, 1f, 0.5f) },
             thumb = make(hue, 1f, 0.5f),
             label = "Hue",
-        ) { onChange(make(it * 360f, hsl[1].coerceAtLeast(0.05f), hsl[2])) }
+        ) { onChange(make(it * 360f, hsl[1].coerceAtLeast(0.05f), hsl[2].coerceIn(0.05f, 0.95f))) }
         GradientBar(
             value = hsl[1],
             colors = listOf(make(hue, 0f, hsl[2]), make(hue, 1f, hsl[2])),
             thumb = color,
             label = "Saturation",
-        ) { onChange(make(hue, it, hsl[2])) }
+        ) { onChange(make(hue, it, hsl[2].coerceIn(0.05f, 0.95f))) }
         GradientBar(
             value = hsl[2],
             colors = listOf(Color.Black, make(hue, hsl[1], 0.5f), Color.White),

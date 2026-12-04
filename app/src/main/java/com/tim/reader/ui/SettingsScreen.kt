@@ -290,7 +290,7 @@ private fun ThemesTab(state: LibraryState, onHomeStyle: () -> Unit) {
         styles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (name, theme) ->
-                    HomeStyleTile(name, theme, selected = theme == current, Modifier.weight(1f)) {
+                    HomeStyleTile(name, theme, selected = theme.look == current.look, Modifier.weight(1f)) {
                         scope.launch { repository.setHomeTheme(theme) }
                     }
                 }

@@ -90,15 +90,17 @@ fun SurfaceBox(
     surface: Surface,
     shape: Shape,
     modifier: Modifier = Modifier,
+    /** Small pictures for style thumbnails, without the blur, which wouldn't show at that size. */
+    thumbnail: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val color by animateColorAsState(Color(surface.color), tween(500), label = "surface")
     Box(modifier.clip(shape).background(color)) {
-        val image by rememberThemeImage(surface.image)
+        val image by rememberThemeImage(surface.image, thumbnail = thumbnail)
         val picture = image
         if (picture != null) {
             val alpha = surface.opacity.imageAlpha()
-            val blur = surface.blur.blurDp().dp
+            val blur = if (thumbnail) 0.dp else surface.blur.blurDp().dp
             val layer = Modifier
                 .matchParentSize()
                 .graphicsLayer { this.alpha = alpha }
