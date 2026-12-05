@@ -108,7 +108,7 @@ import org.readium.r2.shared.util.AbsoluteUrl
  */
 private const val TEXT_PAGES = """(function(f){
 var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null),nodes=[],total=0,n;
-while((n=w.nextNode())){var p=n.parentElement;if(!p||/^(SCRIPT|STYLE)${'$'}/.test(p.tagName)||!n.nodeValue.trim())continue;nodes.push([n,total]);total+=n.nodeValue.length;}
+while((n=w.nextNode())){var p=n.parentElement;if(!p||/^(script|style)${'$'}/i.test(p.tagName)||!n.nodeValue.trim())continue;nodes.push([n,total]);total+=n.nodeValue.length;}
 var pw=window.innerWidth,shown=Math.round(window.scrollX/pw);
 if(!total||!pw)return '-1,'+shown;
 var want=Math.min(total-1,f*total),lo=0,hi=nodes.length-1;
