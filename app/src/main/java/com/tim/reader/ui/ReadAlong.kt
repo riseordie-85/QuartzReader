@@ -225,7 +225,7 @@ fun ReadAlongPlayer(
             val card = Modifier.onGloballyPositioned { onCard(it.boundsInRoot().roundToIntRect()) }
             // Turned away from the narration: back to it, or have it read from here.
             val followChoices: @Composable BoxScope.() -> Unit = {
-                if (!following && !elsewhere && player.connected) {
+                if (!following && player.connected && player.bookId == loreBookId) {
                     Row(
                         Modifier
                             .align(Alignment.BottomCenter)

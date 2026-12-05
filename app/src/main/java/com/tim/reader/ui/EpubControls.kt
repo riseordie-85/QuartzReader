@@ -139,6 +139,8 @@ fun EpubControls(
     onAnimatedTurns: (Boolean) -> Unit,
     onPageColor: (Int) -> Unit,
     onPagePadding: (outerMargin: Int, verticalMargin: Int, cameraGap: Int, cameraEdge: CameraEdge) -> Unit,
+    /** The book is about to lay itself out again with new settings. */
+    onRelayout: () -> Unit = {},
     onSync: (() -> Unit)? = null,
     /** Read-Along's button for the bottom of the controls, when this book has its audiobook in Lore. */
     readAlong: (@Composable () -> Unit)? = null,
@@ -179,7 +181,10 @@ fun EpubControls(
     val preferences = remember(look, direction, twoColumns) {
         epubPreferences(look, direction, twoColumns, fixedLayout)
     }
-    LaunchedEffect(preferences) { navigator.submitPreferences(preferences) }
+    LaunchedEffect(preferences) {
+        onRelayout()
+        navigator.submitPreferences(preferences)
+    }
     // Two pages share one margin in the middle, so each outer edge takes half of its own here.
     val density = LocalDensity.current.density
     val scrolling = look.scrolling ?: (direction == ReadDirection.Vertical)
