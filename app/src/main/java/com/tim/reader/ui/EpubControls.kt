@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,6 +149,8 @@ fun EpubControls(
     darkPage: Boolean = false,
     /** The page's size in dp when it's smaller than the screen, as it is while reading along. */
     pageSizeDp: IntSize? = null,
+    /** Room below the page while reading along with the player underneath, kept clear of buttons. */
+    belowPage: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val repository = remember { LibraryRepository.get(context) }
@@ -350,11 +353,12 @@ fun EpubControls(
         return
     }
     if (isSelecting && liveBook != null) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        // Reading along, the buttons sit at the foot of the page, above the player.
+        Box(Modifier.fillMaxSize().then(if (belowPage > 0.dp) Modifier else Modifier.safeDrawingPadding())) {
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 32.dp, end = 32.dp, bottom = 24.dp),
+                    .padding(start = 32.dp, end = 32.dp, bottom = belowPage + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SelectionButton("Highlight", Modifier.weight(1f)) { saveSelection(writeNote = false) }

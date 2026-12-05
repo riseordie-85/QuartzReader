@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.tim.reader.library.PlayerDark
 import com.tim.reader.library.PlayerPlace
 import com.tim.reader.link.LorePlayer
@@ -197,6 +198,8 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     private var cardRect: Rect? = null
     /** The same in dp, for laying out columns to the page rather than the screen. */
     private var cardSizeDp by mutableStateOf<IntSize?>(null)
+    /** How far the page's foot is from the bottom of the screen, while reading along. */
+    private var belowCardDp by mutableStateOf(0)
 
     /** A start sent to Lore that hasn't been answered yet, sent again if the reader was left first. */
     private var pendingStart: Pair<String, Long>? = null
@@ -649,6 +652,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         cardRect = target
         val density = resources.displayMetrics.density
         cardSizeDp = target?.let { IntSize((it.width() / density).toInt(), (it.height() / density).toInt()) }
+        belowCardDp = target?.let { ((frame.height - it.bottom) / density).toInt() } ?: 0
         // The page settles into its new size; that isn't the reader turning away.
         settleUntil = SystemClock.uptimeMillis() + 2_500
         // Compose reports the card while it lays itself out; the page follows just after.
@@ -812,7 +816,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                                 onCard = ::placeCard,
                                 onBookmark = ::bookmarkInLore,
                                 onBackToBook = ::startFromPage,
-                                following = following,
+                                following = following || selecting,
                                 onFollow = ::followAgain,
                                 onListenHere = ::listenFromHere,
                             )
@@ -846,6 +850,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                             readAlong = colors?.let { c -> { ReadAlongButton(c, readingAlong, onClick = ::toggleReadAlong) } },
                             darkPage = readingAlong && playerDark == PlayerDark.Full,
                             pageSizeDp = cardSizeDp,
+                            belowPage = belowCardDp.dp,
                         )
                         if (sync != null) {
                             val offer by sync.offer.collectAsState()
@@ -874,7 +879,8 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             navigator.currentLocator.collect { locator ->
                 val before = lastSeen
                 lastSeen = locator
-                if (!readingAlong || !following || before == null || followMoving) return@collect
+                // Choosing text isn't turning away from the narration.
+                if (!readingAlong || !following || before == null || followMoving || selecting) return@collect
                 val turned = if (!locator.href.isEquivalent(before.href)) {
                     true
                 } else if (SystemClock.uptimeMillis() < settleUntil) {
