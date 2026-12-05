@@ -102,6 +102,23 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.util.AbsoluteUrl
 
+/**
+ * For Follow: finds the word a share of the way through the chapter's text, and answers with the
+ * page it's on and the page showing, as "word page,showing page". Pages are screens of columns.
+ */
+private const val TEXT_PAGES = """(function(f){
+var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null),nodes=[],total=0,n;
+while((n=w.nextNode())){var p=n.parentElement;if(!p||/^(SCRIPT|STYLE)${'$'}/.test(p.tagName)||!n.nodeValue.trim())continue;nodes.push([n,total]);total+=n.nodeValue.length;}
+var pw=window.innerWidth,shown=Math.round(window.scrollX/pw);
+if(!total||!pw)return '-1,'+shown;
+var want=Math.min(total-1,f*total),lo=0,hi=nodes.length-1;
+while(lo<hi){var m=(lo+hi+1)>>1;if(nodes[m][1]<=want)lo=m;else hi=m-1;}
+var node=nodes[lo][0],off=Math.max(0,Math.min(node.nodeValue.length-1,Math.floor(want-nodes[lo][1])));
+var r=document.createRange();r.setStart(node,off);r.setEnd(node,off+1);
+var rects=r.getClientRects(),rect=rects.length?rects[0]:node.parentElement.getBoundingClientRect();
+return Math.floor((rect.left+window.scrollX)/pw)+','+shown;
+})(FRACTION)"""
+
 /** The text reader: Readium draws the book, and floating Compose controls sit over it. */
 private const val MENU_COPY = 1
 private const val SPOT_DELAY_MS = 700L
@@ -280,6 +297,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         linkOffer = null
         controls = false
         OpenEpub.bookId?.let { myChapters = EpubChapters.load(this, it) }
+        opened?.let { publication -> lifecycleScope.launch { fileBounds = fileBoundsOf(publication) } }
         following = true
         readingAlong = true
         startFromPage(carryOn = true)
@@ -298,6 +316,36 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     /** How much of its chapter file one screen showed last, to tell a page turn from a reflow. */
     private var lastSpan = 0.0
     private var lastSeen: Locator? = null
+    /** Where each chapter file starts and ends, as shares of the book. */
+    private var fileBounds: Map<String, Pair<Double, Double>> = emptyMap()
+
+    private suspend fun fileBoundsOf(publication: Publication): Map<String, Pair<Double, Double>> {
+        val starts = LinkedHashMap<String, Double>()
+        publication.positions().forEach { located ->
+            val start = located.locations.totalProgression ?: return@forEach
+            starts.putIfAbsent(located.href.toString().substringBefore('#'), start)
+        }
+        val files = starts.entries.toList()
+        return files.mapIndexed { i, (href, start) -> href to (start to (files.getOrNull(i + 1)?.value ?: 1.0)) }.toMap()
+    }
+
+    /**
+     * When the chapter being narrated is a chapter file of its own, which page holds the word
+     * being read and which page is showing. Counts the words, which is what's read aloud,
+     * rather than the file, whose formatting is read as nothing. Null otherwise.
+     */
+    private suspend fun textPages(nav: EpubNavigatorFragment, here: Locator): Pair<Int, Int>? {
+        val other = loreBook ?: return null
+        val player = lorePlayer ?: return null
+        val bounds = fileBounds[here.href.toString().substringBefore('#')] ?: return null
+        val listened = player.position.toDouble()
+        val stretch = QuartzLink.stretchAt(other.chapters, other.length, listened, myChapters, 1.0) ?: return null
+        if (kotlin.math.abs(stretch.toStart - bounds.first) > 1e-4 || kotlin.math.abs(stretch.toEnd - bounds.second) > 1e-4) return null
+        val script = TEXT_PAGES.replace("FRACTION", stretch.fraction(listened).toString())
+        val answer = withTimeoutOrNull(1_000) { nav.evaluateJavascript(script) } ?: return null
+        val pages = answer.trim('"').split(',').mapNotNull { it.trim().toIntOrNull() }
+        return if (pages.size == 2 && pages[0] >= 0) pages[0] to pages[1] else null
+    }
 
     /** Where Lore is, as a share of this book. */
     private fun listenedProgression(): Double? {
@@ -393,14 +441,16 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             }
             return
         }
-        // Readium puts a place on the nearest page, so Follow goes by page numbers instead.
-        val shownPage = (start / span).roundToInt()
-        val goalPage = floor(at / span + 1e-6).toInt()
+        // Readium puts a place on the nearest page, so Follow goes by page numbers instead: by the
+        // words where it can, or by how far through the file the narration should be.
+        val (goalPage, shownPage) = textPages(nav, here)
+            ?: (floor(at / span + 1e-6).toInt() to (start / span).roundToInt())
+        if (!following || nav.currentLocator.value != here) return
         when (goalPage) {
             shownPage -> Unit
             shownPage + 1 -> followMove(nav) { nav.goForward(animatedTurns) }
             shownPage - 1 -> followMove(nav) { nav.goBackward(animatedTurns) }
-            else -> followMove(nav) { nav.go(goal.copyWithLocations(progression = (goalPage + 0.25) * span)) }
+            else -> followMove(nav) { nav.go(here.copyWithLocations(progression = (goalPage + 0.25) * span)) }
         }
     }
 
