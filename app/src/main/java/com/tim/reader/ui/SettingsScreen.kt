@@ -452,6 +452,13 @@ private fun PrivacyTab() {
         )
         SettingsDivider()
         PrivacyRow("Goodreads import", "Reads the export file you pick, on this device. Nothing is sent to Goodreads.")
+        SettingsDivider()
+        PrivacyRow(
+            "Quartz Lore",
+            "If Quartz Lore is installed, the two apps share your EPUBs' and audiobooks' titles, authors, chapters and " +
+                "places with each other, so an ebook and its audiobook stay in step. Only the Quartz apps can see them, " +
+                "and they never leave this phone.",
+        )
     }
     SettingsCard("Permissions") {
         PrivacyRow("Internet", "Only for the things above.", status = "Allowed")

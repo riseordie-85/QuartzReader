@@ -12,6 +12,17 @@
     <!-- usesCleartextTraffic: an e-reader's File Transfer page (stats import) is plain HTTP on the
          local network, since the reader has no certificate to offer, and so can a sync server the
          reader runs at home. -->
+    <!-- The link with Quartz Lore: only apps signed with the same key can hold this, so only the
+         Quartz apps can read each other's books and places. It never leaves the phone. -->
+    <permission
+        android:name="com.timcordova.quartz.permission.LINK"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.timcordova.quartz.permission.LINK" />
+
+    <queries>
+        <provider android:authorities="com.timcordova.quartzlore.link" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
@@ -75,5 +86,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <provider
+            android:name=".link.ReaderLinkProvider"
+            android:authorities="com.timcordova.quartzreader.link"
+            android:exported="true"
+            android:readPermission="com.timcordova.quartz.permission.LINK"
+            android:writePermission="com.timcordova.quartz.permission.LINK" />
     </application>
 </manifest>

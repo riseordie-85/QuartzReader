@@ -12,6 +12,19 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.MaterialTheme
+import org.readium.r2.shared.publication.services.locateProgression
+import kotlinx.coroutines.withContext
+import com.tim.reader.data.Book
+import com.tim.reader.link.QuartzLink
+import com.tim.reader.link.Match
+import com.tim.reader.link.LinkedBook
+import com.tim.reader.link.LinkAnswers
+import com.tim.reader.link.EpubChapters
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -87,6 +100,96 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     private var clippingSync: ClippingSync? = null
     /** The latest highlight sync, which the book stays open for. */
     private var clippingJob: Job? = null
+
+    /** A question from the link with Quartz Lore: is this the same book, or go to where it's at? */
+    private sealed interface LinkOffer {
+        data class Same(val other: LinkedBook) : LinkOffer
+        data class Jump(val chapter: String?, val progression: Double) : LinkOffer
+    }
+
+    private var linkOffer by mutableStateOf<LinkOffer?>(null)
+
+    /**
+     * Finds this book's audiobook in Quartz Lore. A clear match links on its own and a doubtful
+     * one asks first. When Lore has been listened to since this book was last read, it offers
+     * to go to the same place.
+     */
+    private fun checkLore(book: Book, publication: Publication) {
+        val readAt = book.lastReadAt ?: 0L
+        readBefore = readAt
+        lifecycleScope.launch {
+            runCatching { EpubChapters.save(this@EpubActivity, book.id, publication) }
+            val others = withContext(Dispatchers.IO) { QuartzLink.read(this@EpubActivity, QuartzLink.LORE) }
+            val (other, match) = QuartzLink.find(book.title, book.author, others) ?: return@launch
+            when (LinkAnswers.answer(this@EpubActivity, book.id, other.id) ?: if (match == Match.Clear) true else null) {
+                null -> linkOffer = LinkOffer.Same(other)
+                true -> offerJump(book.id, other, readAt)
+                false -> Unit
+            }
+        }
+    }
+
+    private fun offerJump(bookId: String, other: LinkedBook, readAt: Long) {
+        if (other.finished || other.placedAt <= readAt || other.place <= 0.0) return
+        val mine = EpubChapters.load(this, bookId)
+        val target = QuartzLink.translate(other.chapters, other.length, other.place, mine, 1.0)
+        val here = navigatorOrNull()?.currentLocator?.value?.locations?.totalProgression ?: 0.0
+        if (!QuartzLink.apart(target, here)) return
+        linkOffer = LinkOffer.Jump(QuartzLink.chapterAt(other.chapters, other.place)?.title?.takeIf { it.isNotBlank() }, target)
+    }
+
+    private fun navigatorOrNull(): EpubNavigatorFragment? =
+        supportFragmentManager.findFragmentById(R.id.navigator_container) as? EpubNavigatorFragment
+
+    @Composable
+    private fun LinkDialogs() {
+        when (val offer = linkOffer) {
+            is LinkOffer.Same -> AlertDialog(
+                onDismissRequest = { linkOffer = null },
+                properties = DialogProperties(dismissOnClickOutside = false),
+                title = { Text("Same book?") },
+                text = {
+                    Text("\u201c${offer.other.title}\u201d${offer.other.author.takeIf { it.isNotBlank() }?.let { " by $it" }.orEmpty()} in Quartz Lore looks like this book. Keep the two in step?")
+                },
+                confirmButton = {
+                    TextButton({
+                        val bookId = OpenEpub.bookId
+                        linkOffer = null
+                        if (bookId != null) {
+                            LinkAnswers.remember(this, bookId, offer.other.id, true)
+                            offerJump(bookId, offer.other, readBefore)
+                        }
+                    }) { Text("Same book") }
+                },
+                dismissButton = {
+                    TextButton({
+                        OpenEpub.bookId?.let { LinkAnswers.remember(this, it, offer.other.id, false) }
+                        linkOffer = null
+                    }) { Text("Not the same") }
+                },
+            )
+            is LinkOffer.Jump -> AlertDialog(
+                onDismissRequest = { linkOffer = null },
+                properties = DialogProperties(dismissOnClickOutside = false),
+                title = { Text("Go to where you're listening?") },
+                text = { Text("Quartz Lore is further along" + (offer.chapter?.let { ", in $it." } ?: ".")) },
+                confirmButton = {
+                    TextButton({
+                        linkOffer = null
+                        val publication = opened ?: return@TextButton
+                        lifecycleScope.launch {
+                            publication.locateProgression(offer.progression)?.let { navigatorOrNull()?.go(it) }
+                        }
+                    }) { Text("Go there") }
+                },
+                dismissButton = { TextButton({ linkOffer = null }) { Text("Stay here") } },
+            )
+            null -> Unit
+        }
+    }
+
+    /** When this book was last read before it opened, so reading now doesn't hide a newer place in Lore. */
+    private var readBefore = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val publication = OpenEpub.publication
@@ -220,6 +323,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                             val offer by sync.offer.collectAsState()
                             offer?.let { SyncOfferDialog(it, onGo = sync::accept, onStay = sync::decline) }
                         }
+                        LinkDialogs()
                     }
                 }
             },
@@ -227,6 +331,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         )
 
         val bookId = OpenEpub.bookId
+        if (book != null) checkLore(book, publication)
         if (bookId != null) {
             lifecycleScope.launch {
                 val positions = publication.positions().size
