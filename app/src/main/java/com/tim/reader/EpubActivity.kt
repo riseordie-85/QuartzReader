@@ -130,11 +130,12 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     }
 
     private fun offerJump(bookId: String, other: LinkedBook, readAt: Long) {
-        if (other.finished || other.placedAt <= readAt || other.place <= 0.0) return
+        if (other.finished || other.placedAt <= readAt || other.place <= 0.0 || other.length <= 0.0) return
         val mine = EpubChapters.load(this, bookId)
         val target = QuartzLink.translate(other.chapters, other.length, other.place, mine, 1.0)
         val here = navigatorOrNull()?.currentLocator?.value?.locations?.totalProgression ?: 0.0
-        if (!QuartzLink.apart(target, here)) return
+        // Only when Lore is ahead, by more than the page this one lands on.
+        if (target - here <= 0.003) return
         linkOffer = LinkOffer.Jump(QuartzLink.chapterAt(other.chapters, other.place)?.title?.takeIf { it.isNotBlank() }, target)
     }
 
@@ -323,7 +324,9 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                             val offer by sync.offer.collectAsState()
                             offer?.let { SyncOfferDialog(it, onGo = sync::accept, onStay = sync::decline) }
                         }
-                        LinkDialogs()
+                        // One question at a time: the sync server's goes first.
+                        val serverOffer = sync?.offer?.collectAsState()?.value
+                        if (serverOffer == null) LinkDialogs()
                     }
                 }
             },

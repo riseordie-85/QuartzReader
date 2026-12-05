@@ -39,7 +39,10 @@ object EpubChapters {
         withContext(Dispatchers.IO) {
             val target = file(context, bookId)
             target.parentFile?.mkdirs()
-            target.writeText(JSONArray().apply { chapters.forEach { put(JSONArray().put(it.title).put(it.start)) } }.toString())
+            // Written beside it and swapped in, so Lore never reads half a file.
+            val temporary = File(target.path + ".tmp")
+            temporary.writeText(JSONArray().apply { chapters.forEach { put(JSONArray().put(it.title).put(it.start)) } }.toString())
+            temporary.renameTo(target)
         }
     }
 
@@ -68,6 +71,7 @@ class ReaderLinkProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val context = requireNotNull(context)
+        if (!QuartzLink.trusted(context)) return QuartzLink.cursor(emptyList())
         val repository = LibraryRepository.get(context)
         val books = runBlocking {
             if (repository.state.value.books.isEmpty()) repository.load()
