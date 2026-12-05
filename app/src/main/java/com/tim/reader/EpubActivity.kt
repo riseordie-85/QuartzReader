@@ -114,11 +114,11 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
      * one asks first. When Lore has been listened to since this book was last read, it offers
      * to go to the same place.
      */
-    private fun checkLore(book: Book, publication: Publication) {
+    private fun checkLore(book: Book, publication: Publication, saveChapters: Boolean = true) {
         val readAt = book.lastReadAt ?: 0L
         readBefore = readAt
         lifecycleScope.launch {
-            runCatching { EpubChapters.save(this@EpubActivity, book.id, publication) }
+            if (saveChapters) runCatching { EpubChapters.save(this@EpubActivity, book.id, publication) }
             val others = withContext(Dispatchers.IO) { QuartzLink.read(this@EpubActivity, QuartzLink.LORE) }
             val (other, match) = QuartzLink.find(book.title, book.author, others) ?: return@launch
             when (LinkAnswers.answer(this@EpubActivity, book.id, other.id) ?: if (match == Match.Clear) true else null) {
@@ -191,6 +191,9 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
 
     /** When this book was last read before it opened, so reading now doesn't hide a newer place in Lore. */
     private var readBefore = 0L
+
+    /** When the reader last left this book for another app, 0 until then. */
+    private var leftAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val publication = OpenEpub.publication
@@ -507,10 +510,21 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         super.onResume()
         ReadingTracker.resume(this)
         progressSync?.resumed()
+        // Back from Quartz Lore: it may have played on since this book was last read.
+        if (leftAt > 0L && linkOffer == null) {
+            val bookId = OpenEpub.bookId
+            val book = bookId?.let { LibraryRepository.get(this).state.value.book(it) }
+            val publication = opened
+            if (book != null && publication != null) {
+                // Whatever was read here before leaving counts, so only listening since then shows up.
+                checkLore(book.copy(lastReadAt = maxOf(book.lastReadAt ?: 0L, leftAt)), publication, saveChapters = false)
+            }
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        leftAt = System.currentTimeMillis()
         sendPlace()
         if (isFinishing) ReadingTracker.stop(this) else ReadingTracker.pause(this)
         LibrarySync.save(this)
