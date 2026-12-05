@@ -20,6 +20,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import com.tim.reader.library.PlayerDark
 import com.tim.reader.library.PlayerPlace
 import com.tim.reader.link.LorePlayer
@@ -136,6 +137,11 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
 
     /** Where the page sits while reading along, in pixels, or null when it fills the screen. */
     private var cardRect: Rect? = null
+    /** The same in dp, for laying out columns to the page rather than the screen. */
+    private var cardSizeDp by mutableStateOf<IntSize?>(null)
+
+    /** A start sent to Lore that hasn't been answered yet, sent again if the reader was left first. */
+    private var pendingStart: Pair<String, Long>? = null
 
     /**
      * Finds this book's audiobook in Quartz Lore. A clear match links on its own and a doubtful
@@ -148,7 +154,11 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         lifecycleScope.launch {
             if (saveChapters) runCatching { EpubChapters.save(this@EpubActivity, book.id, publication) }
             val others = withContext(Dispatchers.IO) { QuartzLink.read(this@EpubActivity, QuartzLink.LORE) }
-            val (other, match) = QuartzLink.find(book.title, book.author, others) ?: return@launch
+            val (other, match) = QuartzLink.find(book.title, book.author, others) ?: run {
+                // Lore was removed, or the audiobook was. Reading along, keep what's showing.
+                if (!readingAlong) loreBook = null
+                return@launch
+            }
             when (LinkAnswers.answer(this@EpubActivity, book.id, other.id) ?: if (match == Match.Clear) true else null) {
                 null -> linkOffer = LinkOffer.Same(other)
                 true -> {
@@ -243,32 +253,53 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     private fun toggleReadAlong() {
         if (readingAlong) {
             readingAlong = false
-            lorePlayer?.pause()
+            pendingStart = null
+            lorePlayer?.stop()
             return
         }
-        val other = loreBook ?: return
-        val bookId = OpenEpub.bookId ?: return
+        if (loreBook == null) return
         val player = lorePlayer ?: LorePlayer(this).also { lorePlayer = it }
         player.onUnreachable = {
             readingAlong = false
+            pendingStart = null
             Toast.makeText(this, "Couldn't reach Quartz Lore", Toast.LENGTH_SHORT).show()
         }
         playerDark = DeviceSettings.playerDark
         linkOffer = null
         controls = false
         readingAlong = true
+        startFromPage(carryOn = true)
+    }
+
+    /**
+     * Has Lore play the linked audiobook from the page being read. With [carryOn], a Lore that's
+     * already playing it keeps its own place.
+     */
+    private fun startFromPage(carryOn: Boolean = false) {
+        val other = loreBook ?: return
+        val bookId = OpenEpub.bookId ?: return
+        val player = lorePlayer ?: return
         val here = navigatorOrNull()?.currentLocator?.value?.locations?.totalProgression ?: 0.0
-        val target = QuartzLink.translate(EpubChapters.load(this, bookId), 1.0, here, other.chapters, other.length)
-        player.startAt(other.id, target.toLong()) { ok ->
-            if (!ok) {
-                readingAlong = false
-                Toast.makeText(this, "Quartz Lore couldn't open the audiobook", Toast.LENGTH_SHORT).show()
+        val target = QuartzLink.translate(EpubChapters.load(this, bookId), 1.0, here, other.chapters, other.length).toLong()
+        val start = other.id to target
+        pendingStart = start
+        val done: (Boolean) -> Unit = { ok ->
+            if (pendingStart == start) pendingStart = null
+            when {
+                // Turned off, or the book closed, before Lore got going.
+                !readingAlong -> player.pause()
+                !ok -> {
+                    readingAlong = false
+                    Toast.makeText(this, "Quartz Lore couldn't open the audiobook", Toast.LENGTH_SHORT).show()
+                }
             }
         }
+        if (carryOn) player.startAt(other.id, target, done) else player.open(other.id, target, play = true, onDone = done)
     }
 
     private fun bookmarkInLore() {
-        lorePlayer?.bookmark { ok ->
+        val other = loreBook ?: return
+        lorePlayer?.bookmark(other.id) { ok ->
             Toast.makeText(this, if (ok) "Bookmarked in Quartz Lore" else "Quartz Lore couldn't add the bookmark", Toast.LENGTH_SHORT).show()
         }
     }
@@ -288,15 +319,22 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         val from = cardRect ?: full
         val to = target ?: full
         cardRect = target
+        val density = resources.displayMetrics.density
+        cardSizeDp = target?.let { IntSize((it.width() / density).toInt(), (it.height() / density).toInt()) }
+        // Compose reports the card while it lays itself out; the page follows just after.
+        container.post { movePage(container, frame, from, to, target != null) }
+    }
+
+    private fun movePage(container: View, frame: View, from: Rect, to: Rect, inCard: Boolean) {
         (container.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
             params.setMargins(to.left, to.top, frame.width - to.right, frame.height - to.bottom)
             container.layoutParams = params
         }
-        val radius = if (target != null) 28f * resources.displayMetrics.density else 0f
+        val radius = if (inCard) 28f * resources.displayMetrics.density else 0f
         container.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
         }
-        container.clipToOutline = target != null
+        container.clipToOutline = inCard
         updatePagePadding()
         if (from != to) {
             container.animate().cancel()
@@ -426,6 +464,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                             SideEffect { (container.parent as? View)?.setBackgroundColor(frame.toArgb()) }
                             ReadAlongPlayer(
                                 player = player,
+                                loreBookId = linked.id,
                                 chapters = linked.chapters,
                                 colors = colors,
                                 place = playerPlace(LocalConfiguration.current),
@@ -440,6 +479,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                                 onDarkHold = { playerDark = if (playerDark == PlayerDark.Full) PlayerDark.Off else PlayerDark.Full },
                                 onCard = ::placeCard,
                                 onBookmark = ::bookmarkInLore,
+                                onBackToBook = ::startFromPage,
                             )
                         } else {
                             SideEffect { placeCard(null) }
@@ -469,6 +509,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                             },
                             readAlong = colors?.let { c -> { ReadAlongButton(c, readingAlong, onClick = ::toggleReadAlong) } },
                             darkPage = readingAlong && playerDark == PlayerDark.Full,
+                            pageSizeDp = cardSizeDp,
                         )
                         if (sync != null) {
                             val offer by sync.offer.collectAsState()
@@ -675,7 +716,11 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
 
     override fun onStart() {
         super.onStart()
-        if (readingAlong) lorePlayer?.connect()
+        if (readingAlong) {
+            lorePlayer?.connect()
+            // Left before Lore answered: the start went nowhere, so it goes again.
+            pendingStart?.let { (id, position) -> lorePlayer?.open(id, position, play = true) { pendingStart = null } }
+        }
     }
 
     override fun onStop() {
@@ -687,7 +732,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     override fun onPause() {
         super.onPause()
         // Closing the book ends reading along, and the audio with it.
-        if (isFinishing && readingAlong) lorePlayer?.pause()
+        if (isFinishing && readingAlong) lorePlayer?.stop()
         leftAt = System.currentTimeMillis()
         sendPlace()
         if (isFinishing) ReadingTracker.stop(this) else ReadingTracker.pause(this)

@@ -85,6 +85,7 @@ import com.tim.reader.link.LorePlayer
 import com.tim.reader.link.LoreSleep
 import com.tim.reader.link.QuartzLink
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.math.ceil
 
 /** An audiobook's colors from Quartz Lore, and the ink that reads on them. */
@@ -154,7 +155,7 @@ private fun text(size: TextUnit, weight: FontWeight, color: Color) =
     TextStyle(fontFamily = OpenSans, fontWeight = weight, fontSize = size, color = color, lineHeight = size * 1.2f)
 
 private fun speedLabel(speed: Float): String =
-    "%.2f".format(speed).trimEnd('0').trimEnd('.') + "x"
+    String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.') + "x"
 
 private fun clock(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
@@ -174,6 +175,8 @@ private fun clock(ms: Long): String {
 @Composable
 fun ReadAlongPlayer(
     player: LorePlayer,
+    /** The audiobook in Lore this book is linked to. */
+    loreBookId: String,
     chapters: List<LinkChapter>,
     colors: PlayerColors,
     place: PlayerPlace,
@@ -182,8 +185,11 @@ fun ReadAlongPlayer(
     onDarkHold: () -> Unit,
     onCard: (IntRect) -> Unit,
     onBookmark: () -> Unit,
+    /** Lore has moved on to another book: brings this one back, from the page being read. */
+    onBackToBook: () -> Unit,
 ) {
     val look = remember(colors, dark) { playerLook(colors, dark != PlayerDark.Off) }
+    val elsewhere = player.connected && player.bookId != null && player.bookId != loreBookId
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<PlayerOption?>(null) }
     BackHandler(enabled = menuOpen) { menuOpen = false }
@@ -253,13 +259,25 @@ fun ReadAlongPlayer(
                     if (place == PlayerPlace.Right) column()
                 }
             }
+            // Lore was switched to another book from its own screen, the notification or a car.
+            if (elsewhere) {
+                PillChoice(
+                    "Lore is playing another book. Back to this one",
+                    look,
+                    selected = true,
+                    modifier = Modifier
+                        .align(if (place == PlayerPlace.Top) Alignment.BottomCenter else Alignment.TopCenter)
+                        .padding(24.dp),
+                    onClick = onBackToBook,
+                )
+            }
         }
     }
 
     when (dialog) {
         PlayerOption.Speed -> SpeedDialog(player, look) { dialog = null }
         PlayerOption.Sleep -> SleepDialog(player, look) { dialog = null }
-        PlayerOption.Chapters -> ChaptersDialog(player, chapters, look) { dialog = null }
+        PlayerOption.Chapters -> ChaptersDialog(player, loreBookId, chapters, look) { dialog = null }
         else -> Unit
     }
 }
@@ -289,16 +307,19 @@ private fun PlayerRow(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         // Everything fits a 392 dp row; narrower phones get it a little smaller.
         val s = (maxWidth / 392.dp).coerceIn(0.7f, 1f)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = (1f - open * 1.8f).coerceIn(0f, 1f) },
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MoonButton(look, dark, MENU * s, onDarkTap, onDarkHold)
-            Transport(player, look, s, vertical = false)
-            Spacer(Modifier.size(MENU * s))
+        // Gone, not just hidden, while the bar is open, so a tap on its ends can't reach them.
+        if (!menuOpen) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = (1f - open * 1.8f).coerceIn(0f, 1f) },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MoonButton(look, dark, MENU * s, onDarkTap, onDarkHold)
+                Transport(player, look, s, vertical = false)
+                Spacer(Modifier.size(MENU * s))
+            }
         }
         val width = lerp(MENU * s, maxWidth, open)
         val height = lerp(MENU * s, 76.dp, open)
@@ -310,7 +331,12 @@ private fun PlayerRow(
                 .background(look.pill)
                 .border(OUTLINE, look.ink, CircleShape)
                 .then(
-                    if (menuOpen) Modifier else Modifier.bounceClick(pressedScale = 0.9f, label = "Speed, sleep timer, chapters and bookmarks", onClick = onMenu),
+                    if (menuOpen) {
+                        // The bar's own ends take a tap too, rather than letting it through.
+                        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    } else {
+                        Modifier.bounceClick(pressedScale = 0.9f, label = "Speed, sleep timer, chapters and bookmarks", onClick = onMenu)
+                    },
                 ),
         ) {
             if (open < 0.5f) {
@@ -654,7 +680,7 @@ private fun SleepDialog(player: LorePlayer, look: PlayerLook, onDismiss: () -> U
 }
 
 @Composable
-private fun ChaptersDialog(player: LorePlayer, chapters: List<LinkChapter>, look: PlayerLook, onDismiss: () -> Unit) {
+private fun ChaptersDialog(player: LorePlayer, loreBookId: String, chapters: List<LinkChapter>, look: PlayerLook, onDismiss: () -> Unit) {
     val current = QuartzLink.chapterAt(chapters, player.position.toDouble())?.let { chapters.indexOf(it) } ?: 0
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
     PlayerDialog(look, "Chapters", onDismiss) {
@@ -670,7 +696,7 @@ private fun ChaptersDialog(player: LorePlayer, chapters: List<LinkChapter>, look
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (here) look.ink else Color.Transparent)
                         .bounceClick(pressedScale = 0.97f, label = chapter.title) {
-                            player.seek(chapter.start.toLong())
+                            player.seek(loreBookId, chapter.start.toLong())
                             onDismiss()
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp),

@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tim.reader.data.Book
@@ -143,6 +144,8 @@ fun EpubControls(
     readAlong: (@Composable () -> Unit)? = null,
     /** All dark while reading along: the page goes dark for now, without changing its settings. */
     darkPage: Boolean = false,
+    /** The page's size in dp when it's smaller than the screen, as it is while reading along. */
+    pageSizeDp: IntSize? = null,
 ) {
     val context = LocalContext.current
     val repository = remember { LibraryRepository.get(context) }
@@ -164,11 +167,13 @@ fun EpubControls(
     var rotationLocked by remember { mutableStateOf(false) }
 
     val screen = LocalConfiguration.current
+    val pageWidthDp = pageSizeDp?.width ?: screen.screenWidthDp
+    val pageHeightDp = pageSizeDp?.height ?: screen.screenHeightDp
     val twoColumns = showsTwoPages(
         DeviceSettings.twoPage,
         direction,
-        screen.screenWidthDp.toFloat(),
-        screen.screenHeightDp.toFloat(),
+        pageWidthDp.toFloat(),
+        pageHeightDp.toFloat(),
     )
     val fixedLayout = publication.metadata.layout == Layout.FIXED
     val preferences = remember(look, direction, twoColumns) {
@@ -179,12 +184,12 @@ fun EpubControls(
     val density = LocalDensity.current.density
     val scrolling = look.scrolling ?: (direction == ReadDirection.Vertical)
     val margins = look.pageMargins ?: 1.0
-    val gutter = pageGutter(screen.screenWidthDp)
+    val gutter = pageGutter(pageWidthDp)
     val outerMargin = if (twoColumns && !fixedLayout && !scrolling) {
         // On a wide screen two columns can get too long to read easily, so each is kept to about
         // 70 characters at the chosen text size, and the spare width goes to the outer edges.
         val outerDp = gutter * margins / 2
-        val columnDp = (screen.screenWidthDp - 2 * outerDp) / 2 - gutter * margins
+        val columnDp = (pageWidthDp - 2 * outerDp) / 2 - gutter * margins
         val longestDp = MAX_COLUMN_EMS * BASE_FONT_DP * look.fontSize
         val extraDp = (columnDp - longestDp).coerceAtLeast(0.0)
         ((outerDp + extraDp) * density).roundToInt()
@@ -395,7 +400,7 @@ fun EpubControls(
     ) { open ->
         when (open) {
             ReaderSheet.Settings -> QuickSettings(
-                look = look,
+                look = chosenLook,
                 fixedLayout = fixedLayout,
                 onChange = changeLook,
                 onColors = { sheet = ReaderSheet.Colors },
@@ -404,10 +409,10 @@ fun EpubControls(
             )
             ReaderSheet.Colors -> ReaderSheetCard("Colors", { sheet = ReaderSheet.Settings }) {
                 ColorSection(
-                    current = ColorSet(look.pageBackground, look.textColor),
+                    current = ColorSet(chosenLook.pageBackground, chosenLook.textColor),
                     saved = library.colorSets,
                     onChange = { set -> changeLook { it.copy(pageBackground = set.background, textColor = set.text) } },
-                    onSave = { scope.launch { repository.addColorSet(ColorSet(look.pageBackground, look.textColor)) } },
+                    onSave = { scope.launch { repository.addColorSet(ColorSet(chosenLook.pageBackground, chosenLook.textColor)) } },
                     onRemove = { set -> scope.launch { repository.removeColorSet(set) } },
                 )
             }
@@ -416,7 +421,7 @@ fun EpubControls(
             }
             ReaderSheet.Advanced -> TextSettings(
                 direction = direction,
-                look = look,
+                look = chosenLook,
                 type = liveBook?.type,
                 scope = settingScope,
                 colorSets = library.colorSets,

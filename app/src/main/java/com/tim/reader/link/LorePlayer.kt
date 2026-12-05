@@ -70,8 +70,10 @@ class LorePlayer(private val context: Context) {
     fun connect() {
         if (future != null) return
         failed = false
-        val token = SessionToken(context, ComponentName(QuartzLink.Player.PACKAGE, QuartzLink.Player.SERVICE))
-        val f = MediaController.Builder(context, token)
+        // Throws when Lore isn't installed, or is being updated.
+        val f = runCatching {
+            val token = SessionToken(context, ComponentName(QuartzLink.Player.PACKAGE, QuartzLink.Player.SERVICE))
+            MediaController.Builder(context, token)
             .setListener(object : MediaController.Listener {
                 override fun onExtrasChanged(controller: MediaController, extras: Bundle) = readExtras(extras)
 
@@ -80,6 +82,12 @@ class LorePlayer(private val context: Context) {
                 }
             })
             .buildAsync()
+        }.getOrElse {
+            failed = true
+            waiting.clear()
+            onUnreachable?.invoke()
+            return
+        }
         future = f
         f.addListener({
             val c = runCatching { f.get() }.getOrNull()
@@ -196,14 +204,26 @@ class LorePlayer(private val context: Context) {
 
     fun togglePlay() = withController { if (it.isPlaying) it.pause() else it.play() }
     fun pause() = controller?.pause()
+
+    /** Stops Lore, and drops anything still waiting to be sent, like a start that hasn't gone yet. */
+    fun stop() {
+        waiting.clear()
+        withController { it.pause() }
+    }
     fun back() = withController { it.seekBack() }
     fun forward() = withController { it.seekForward() }
     fun previousChapter() = withController { it.seekToPrevious() }
     fun nextChapter() = withController { it.seekToNext() }
 
-    fun seek(positionMs: Long) {
-        position = positionMs
-        command(QuartzLink.Player.SEEK, Bundle().apply { putLong(QuartzLink.Player.POSITION, positionMs) })
+    /** Goes to [positionMs] in [loreBookId], if that's still the book Lore has loaded. */
+    fun seek(loreBookId: String, positionMs: Long) {
+        command(
+            QuartzLink.Player.SEEK,
+            Bundle().apply {
+                putString(QuartzLink.Player.BOOK, loreBookId)
+                putLong(QuartzLink.Player.POSITION, positionMs)
+            },
+        )
     }
 
     fun changeSpeed(value: Float) {
@@ -217,5 +237,7 @@ class LorePlayer(private val context: Context) {
         command(QuartzLink.Player.SLEEP, Bundle().apply { putInt(QuartzLink.Player.MINUTES, minutes) })
     }
 
-    fun bookmark(onDone: (Boolean) -> Unit) = command(QuartzLink.Player.BOOKMARK, onDone = onDone)
+    /** Bookmarks where Lore is in [loreBookId], if that's still the book Lore has loaded. */
+    fun bookmark(loreBookId: String, onDone: (Boolean) -> Unit) =
+        command(QuartzLink.Player.BOOKMARK, Bundle().apply { putString(QuartzLink.Player.BOOK, loreBookId) }, onDone)
 }
