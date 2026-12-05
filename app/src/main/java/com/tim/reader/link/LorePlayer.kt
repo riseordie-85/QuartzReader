@@ -50,6 +50,11 @@ class LorePlayer(private val context: Context) {
         private set
     var speed by mutableFloatStateOf(1f)
         private set
+    /** The audio file playing, by name, and where in it: what Read-Along maps go by. */
+    var trackName by mutableStateOf<String?>(null)
+        private set
+    var trackPosition by mutableLongStateOf(0L)
+        private set
     var sleep by mutableStateOf(LoreSleep.Off)
         private set
     /** Roughly how long the sleep timer has left, to the minute. */
@@ -148,8 +153,11 @@ class LorePlayer(private val context: Context) {
 
     private fun refreshPosition() {
         val c = controller ?: return
-        val start = c.currentMediaItem?.mediaMetadata?.extras?.getLong(QuartzLink.Player.TRACK_START) ?: 0L
-        position = start + c.currentPosition.coerceAtLeast(0)
+        val extras = c.currentMediaItem?.mediaMetadata?.extras
+        val start = extras?.getLong(QuartzLink.Player.TRACK_START) ?: 0L
+        trackName = extras?.getString(QuartzLink.Player.TRACK_NAME)
+        trackPosition = c.currentPosition.coerceAtLeast(0)
+        position = start + trackPosition
     }
 
     private fun readExtras(extras: Bundle) {
@@ -222,6 +230,18 @@ class LorePlayer(private val context: Context) {
             Bundle().apply {
                 putString(QuartzLink.Player.BOOK, loreBookId)
                 putLong(QuartzLink.Player.POSITION, positionMs)
+            },
+        )
+    }
+
+    /** Goes to [ms] into the audio file named [fileName] of [loreBookId], as a Read-Along map gives places. */
+    fun seekInFile(loreBookId: String, fileName: String, ms: Long) {
+        command(
+            QuartzLink.Player.SEEK,
+            Bundle().apply {
+                putString(QuartzLink.Player.BOOK, loreBookId)
+                putString(QuartzLink.Player.TRACK_NAME, fileName)
+                putLong(QuartzLink.Player.POSITION, ms)
             },
         )
     }

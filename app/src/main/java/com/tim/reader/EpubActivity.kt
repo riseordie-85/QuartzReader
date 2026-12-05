@@ -16,6 +16,7 @@ import android.view.ViewOutlineProvider
 import android.os.SystemClock
 import android.view.animation.PathInterpolator
 import com.tim.reader.link.LinkChapter
+import com.tim.reader.link.ReadAlongMap
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -119,8 +120,41 @@ var rects=r.getClientRects(),rect=rects.length?rects[0]:node.parentElement.getBo
 return Math.floor((rect.left+window.scrollX)/pw)+','+shown;
 })(FRACTION)"""
 
+/**
+ * For Read-Along with a map: highlights the sentence being read (START to END in the chapter's
+ * text) and answers "page of the word being read,page showing,share of the file one screen
+ * shows". Counts text the same way as above and as Calibrator. The highlight uses the CSS
+ * Custom Highlight API, which marks text without changing the page.
+ */
+private const val MAP_PAGES = """(function(s,e,at,color,scroll){
+var q=window.__qzRA;
+if(!q){q=window.__qzRA={};
+q.nodes=function(){if(q.list)return q.list;var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null),l=[],t=0,n;
+while((n=w.nextNode())){var p=n.parentElement;if(!p||/^(script|style)${'$'}/i.test(p.tagName)||!n.nodeValue.trim())continue;l.push([n,t]);t+=n.nodeValue.length;}q.list=l;return l;};
+q.find=function(o,end){var l=q.nodes(),lo=0,hi=l.length-1;if(hi<0)return null;while(lo<hi){var m=(lo+hi+1)>>1;if(l[m][1]<=o)lo=m;else hi=m-1;}if(end&&lo>0&&l[lo][1]===o)lo--;var n=l[lo][0];return [n,Math.max(0,Math.min(n.nodeValue.length,o-l[lo][1]))];};
+q.style=document.createElement('style');(document.head||document.documentElement).appendChild(q.style);}
+var se=document.scrollingElement,pw=window.innerWidth,span=pw/Math.max(se.scrollWidth,1),shown=Math.round(window.scrollX/pw);
+var a=q.find(s),b=q.find(e,1),c=q.find(at);if(!a||!b||!c)return '-1,'+shown+','+span;
+if(window.CSS&&CSS.highlights&&window.Highlight){var r=document.createRange();r.setStart(a[0],a[1]);r.setEnd(b[0],b[1]);
+CSS.highlights.set('qz-readalong',new Highlight(r));q.style.textContent='::highlight(qz-readalong){background-color:'+color+';}';}
+var off=Math.max(0,Math.min(c[1],c[0].nodeValue.length-1)),cr=document.createRange();cr.setStart(c[0],off);cr.setEnd(c[0],off+1);
+var rs=cr.getClientRects(),rect=rs.length?rs[0]:c[0].parentElement.getBoundingClientRect();
+if(scroll){var h=window.innerHeight;if(rect.top<h*0.08||rect.bottom>h*0.85){se.scrollTop+=rect.top-h*0.2;return 'scrolled';}return 'still';}
+return Math.floor((rect.left+window.scrollX)/pw)+','+shown+','+span;
+})(START,END,AT,'COLOR',SCROLL)"""
+
+/** Clears Read-Along's highlight. */
+private const val MAP_CLEAR = "(function(){if(window.CSS&&CSS.highlights)CSS.highlights.delete('qz-readalong');})()"
+
+/** Where the selection starts, counted the same way, or -1. */
+private const val SELECTION_OFFSET = """(function(){var q=window.__qzRA,sel=window.getSelection();if(!q||!sel||!sel.rangeCount)return -1;
+var r=sel.getRangeAt(0),node=r.startContainer,l=q.nodes();
+if(node.nodeType!==3){var w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT,null);node=w.nextNode()||node;}
+for(var i=0;i<l.length;i++){if(l[i][0]===node)return l[i][1]+(node===r.startContainer?r.startOffset:0);}return -1;})()"""
+
 /** The text reader: Readium draws the book, and floating Compose controls sit over it. */
 private const val MENU_COPY = 1
+private const val MENU_LISTEN = 2
 private const val SPOT_DELAY_MS = 700L
 
 @OptIn(ExperimentalReadiumApi::class)
@@ -284,6 +318,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             readingAlong = false
             pendingStart = null
             lorePlayer?.stop()
+            clearHighlight()
             return
         }
         if (loreBook == null) return
@@ -298,6 +333,12 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         controls = false
         OpenEpub.bookId?.let { myChapters = EpubChapters.load(this, it) }
         opened?.let { publication -> lifecycleScope.launch { fileBounds = fileBoundsOf(publication) } }
+        OpenEpub.bookId?.let { id -> LibraryRepository.get(this).state.value.book(id) }?.let { book ->
+            lifecycleScope.launch {
+                readAlongMap = ReadAlongMap.find(this@EpubActivity, book)
+                if (readAlongMap != null) Toast.makeText(this@EpubActivity, "Following sentence by sentence", Toast.LENGTH_SHORT).show()
+            }
+        }
         following = true
         readingAlong = true
         startFromPage(carryOn = true)
@@ -316,6 +357,10 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     /** How much of its chapter file one screen showed last, to tell a page turn from a reflow. */
     private var lastSpan = 0.0
     private var lastSeen: Locator? = null
+    /** This book's Read-Along map from Quartz Calibrator, when there is one. */
+    private var readAlongMap: ReadAlongMap? = null
+    private var highlighted = false
+
     /** Where each chapter file starts and ends, as shares of the book. */
     private var fileBounds: Map<String, Pair<Double, Double>> = emptyMap()
 
@@ -411,7 +456,10 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     private suspend fun keepUpLocked() {
         val nav = navigatorOrNull() ?: return
         val publication = opened ?: return
-        if (!following || SystemClock.uptimeMillis() < holdUntil) return
+        if (SystemClock.uptimeMillis() < holdUntil) return
+        val map = readAlongMap
+        if (map != null && keepUpByMap(nav, publication, map)) return
+        if (!following || lorePlayer?.playing != true) return
         val target = listenedProgression() ?: return
         val goal = publication.locateProgression(target) ?: return
         val here = nav.currentLocator.value
@@ -452,6 +500,74 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             shownPage - 1 -> followMove(nav) { nav.goBackward(animatedTurns) }
             else -> followMove(nav) { nav.go(here.copyWithLocations(progression = (goalPage + 0.25) * span)) }
         }
+    }
+
+    /**
+     * With a map: highlights the sentence being read, and while following, turns to the page
+     * with the word being read, guessed by how far through its sentence the narration is.
+     * False when the map can't say (another audiobook file than it knows, say), so the chapter
+     * estimate takes over.
+     */
+    private suspend fun keepUpByMap(nav: EpubNavigatorFragment, publication: Publication, map: ReadAlongMap): Boolean {
+        val player = lorePlayer ?: return false
+        val other = loreBook ?: return false
+        if (player.bookId != other.id) return false
+        val file = map.fileIndex(player.trackName) ?: return false
+        // A tenth of a second early, so a short first word like "I" is never missed.
+        val (sentence, through) = map.at(file, player.trackPosition + 100) ?: return true
+        val here = nav.currentLocator.value
+        val turn = following && player.playing
+        if (map.chapterIndex(here.href.toString()) != sentence.chapter) {
+            clearHighlight()
+            if (!turn) return true
+            val link = publication.readingOrder.firstOrNull { map.chapterIndex(it.url().toString()) == sentence.chapter } ?: return false
+            followMove(nav) { nav.go(link, animatedTurns) }
+            return true
+        }
+        val at = sentence.start + ((sentence.end - sentence.start) * through).toInt()
+        val scroll = nav.overflow.value.scroll
+        val color = PlayerColors.of(other.primary, other.secondary).primary.copy(alpha = 0.38f).let {
+            "rgba(${(it.red * 255).toInt()},${(it.green * 255).toInt()},${(it.blue * 255).toInt()},0.38)"
+        }
+        val script = MAP_PAGES.replace("START", sentence.start.toString()).replace("END", sentence.end.toString())
+            .replace("AT", at.toString()).replace("COLOR", color).replace("SCROLL", if (turn && scroll) "true" else "false")
+        if (turn && scroll) settleUntil = SystemClock.uptimeMillis() + 1_000
+        val answer = withTimeoutOrNull(1_000) { nav.evaluateJavascript(script) }?.trim('"') ?: return true
+        highlighted = true
+        if (!turn || scroll) return true
+        val parts = answer.split(',')
+        val goalPage = parts.getOrNull(0)?.toIntOrNull() ?: return true
+        val shownPage = parts.getOrNull(1)?.toIntOrNull() ?: return true
+        val span = parts.getOrNull(2)?.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 } ?: return true
+        if (goalPage < 0 || !following || nav.currentLocator.value != here) return true
+        when (goalPage) {
+            shownPage -> Unit
+            shownPage + 1 -> followMove(nav) { nav.goForward(animatedTurns) }
+            shownPage - 1 -> followMove(nav) { nav.goBackward(animatedTurns) }
+            else -> followMove(nav) { nav.go(here.copyWithLocations(progression = (goalPage + 0.25) * span)) }
+        }
+        return true
+    }
+
+    private fun clearHighlight() {
+        if (!highlighted) return
+        highlighted = false
+        val nav = navigatorOrNull() ?: return
+        lifecycleScope.launch { runCatching { nav.evaluateJavascript(MAP_CLEAR) } }
+    }
+
+    /** Long-press "Listen from here" with a map: Lore goes to the sentence chosen. */
+    private suspend fun listenFromSelection() {
+        val map = readAlongMap ?: return
+        val nav = navigatorOrNull() ?: return
+        val other = loreBook ?: return
+        val chapter = map.chapterIndex(nav.currentLocator.value.href.toString()) ?: return
+        val offset = nav.evaluateJavascript(SELECTION_OFFSET)?.trim('"')?.toIntOrNull()?.takeIf { it >= 0 } ?: return
+        val sentence = map.sentenceAt(chapter, offset) ?: return
+        val name = map.audioName(sentence.file) ?: return
+        lorePlayer?.seekInFile(other.id, name, sentence.ms)
+        holdUntil = SystemClock.uptimeMillis() + 1_200
+        following = true
     }
 
     /** "Follow along": back to where Lore is, and keeping up again. */
@@ -734,9 +850,10 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         // Follow: every moment Lore is playing, the page catches up with it.
         lifecycleScope.launch {
             while (isActive) {
-                delay(600)
+                // With a map the highlight moves sentence by sentence, so it looks more often.
+                delay(if (readAlongMap != null) 250 else 600)
                 val player = lorePlayer
-                if (readingAlong && following && player != null && player.playing && linkOffer == null) keepUp()
+                if (readingAlong && player != null && player.connected && linkOffer == null) keepUp()
             }
         }
         // The reader turning pages, searching or jumping on their own stops Follow until they ask again.
@@ -810,6 +927,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             selecting = true
             selectionMode = mode
             menu.add(Menu.NONE, MENU_COPY, Menu.NONE, "Copy")
+            if (readingAlong && readAlongMap != null) menu.add(Menu.NONE, MENU_LISTEN, Menu.NONE, "Listen from here")
             return true
         }
 
@@ -817,6 +935,13 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
             val current = navigator ?: return false
+            if (item.itemId == MENU_LISTEN) {
+                lifecycleScope.launch {
+                    listenFromSelection()
+                    endSelection()
+                }
+                return true
+            }
             lifecycleScope.launch {
                 val text = current.currentSelection()?.locator?.text?.highlight
                 if (text != null) {
