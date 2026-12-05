@@ -461,7 +461,9 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                         val player = lorePlayer
                         if (readingAlong && linked != null && colors != null && player != null) {
                             val frame by animateColorAsState(playerFrame(colors, playerDark), label = "frame")
-                            SideEffect { (container.parent as? View)?.setBackgroundColor(frame.toArgb()) }
+                            // Read here, not inside the effect, so every step of the fade reaches the screen.
+                            val frameArgb = frame.toArgb()
+                            SideEffect { (container.parent as? View)?.setBackgroundColor(frameArgb) }
                             ReadAlongPlayer(
                                 player = player,
                                 loreBookId = linked.id,

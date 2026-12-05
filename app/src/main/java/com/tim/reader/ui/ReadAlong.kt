@@ -111,7 +111,8 @@ fun playerFrame(colors: PlayerColors, dark: PlayerDark): Color = if (dark == Pla
 @Immutable
 private data class PlayerLook(
     val ink: Color,
-    val accent: Color,
+    /** The fill inside the skip buttons, or null in dark mode, where they're outlines only. */
+    val accent: Color?,
     val pill: Color,
     val playFill: Color,
     val playInk: Color,
@@ -123,7 +124,7 @@ private data class PlayerLook(
 private fun playerLook(colors: PlayerColors, dark: Boolean) = if (dark) {
     PlayerLook(
         ink = colors.primary,
-        accent = Ink,
+        accent = null,
         pill = Ink,
         playFill = Ink,
         playInk = colors.primary,
@@ -430,6 +431,7 @@ private fun SkipButton(glyph: PlayerGlyph, size: Dp, look: PlayerLook, label: St
             .bounceClick(pressedScale = 0.86f, label = label, onClick = onClick),
         color = look.ink,
         fill = look.accent,
+        outline = look.accent == null,
         strokeWidth = 1.25f,
     )
 }
@@ -454,6 +456,7 @@ private fun SpinButton(size: Dp, look: PlayerLook, back: Boolean, onClick: () ->
             .graphicsLayer { rotationZ = if (back) -turn else turn },
         color = look.ink,
         fill = look.accent,
+        outline = look.accent == null,
         mirror = back,
         strokeWidth = 1.3f,
     )
@@ -552,7 +555,7 @@ private fun Options(player: LorePlayer, look: PlayerLook, itemModifier: Modifier
         Text("Speed", style = label)
     }
     Item(PlayerOption.Sleep, "Sleep timer") {
-        PlayerIcon(PlayerGlyph.Timer, icon, color = look.ink, fill = if (player.sleep != LoreSleep.Off) look.accent.takeUnless { look.dark } ?: look.ink else null)
+        PlayerIcon(PlayerGlyph.Timer, icon, color = look.ink, fill = if (player.sleep != LoreSleep.Off) look.accent ?: look.ink else null)
         val sleepLabel = when (player.sleep) {
             LoreSleep.Off -> "Sleep Timer"
             LoreSleep.Chapter -> "End of Ch."

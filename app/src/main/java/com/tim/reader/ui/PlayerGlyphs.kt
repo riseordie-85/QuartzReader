@@ -67,7 +67,7 @@ private val moon: Path by lazy {
 
 /**
  * Draws a player icon. [fill] colors its closed shapes (inside the skip buttons, the solid
- * bookmark, the moon); [mirror] flips it, which turns the forward arrow into the back arrow.
+ * bookmark, the moon), unless it's an [outline]; [mirror] flips it, which turns the forward arrow into the back arrow.
  */
 @Composable
 fun PlayerIcon(
@@ -77,6 +77,8 @@ fun PlayerIcon(
     fill: Color? = null,
     mirror: Boolean = false,
     strokeWidth: Float = 1.5f,
+    /** Only the outline, with nothing filled in: the dark player's look. */
+    outline: Boolean = false,
 ) {
     val strokes = remember(glyph) { glyph.strokes.map(::path) }
     val fills = remember(glyph) { glyph.fills.map(::path) }
@@ -92,7 +94,7 @@ fun PlayerIcon(
             }
             if (glyph.fillCircle && fill != null) drawCircle(fill, radius = glyph.circleR, center = Offset(12f, glyph.circleY))
             val fillColor = fill ?: color
-            fills.forEach { drawPath(it, fillColor, style = Fill) }
+            if (!outline) fills.forEach { drawPath(it, fillColor, style = Fill) }
             val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
             strokes.forEach { drawPath(it, color, style = stroke) }
         }
