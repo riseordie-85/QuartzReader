@@ -29,6 +29,18 @@ A new look, after Quartz Lore: simpler, cleaner and full of small animations.
 - Suggested colors come from the background picture.
 - The built-in styles are redesigned, with Gold and Purple added. Older styles carry over.
 
+### Quartz Lore
+- Reader and Quartz Lore find the same book in each other, and keep the two in step. When the
+  audiobook is further along, opening the ebook (or coming back to it) offers to go there.
+- Read-Along: a button beside the timeline plays the audiobook from the page you're on, with
+  Lore's player beside the page in the audiobook's colors. Along the top or bottom on a phone, or
+  down a side on a tablet or unfolded phone, with speed, sleep timer, chapters and bookmarks.
+- Dark mode for the player: a black player, then a dark page too. A long press goes straight to
+  all dark.
+- Follow: pages turn with the narration. Turn away and it offers Follow along or Listen from here.
+- With a map from Quartz Calibrator beside the book, the sentence being read is highlighted,
+  pages turn on the word being read, and Listen from here is a long press on any word.
+
 ## 1.0.0
 
 The first release of Quartz Reader: one library for ebooks, comics, manga and manhwa.

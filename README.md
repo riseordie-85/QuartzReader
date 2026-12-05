@@ -38,6 +38,18 @@ and tablets, and part of the Quartz family of apps.
 - **Share cards:** turn a passage or a page into an image to share.
 - **Time left:** how long the chapter and the book will take at your own pace.
 
+## Read along with Quartz Lore
+
+- Reader and Quartz Lore, the Quartz audiobook player, find the same book in each other and keep your
+  place in step, all on your phone.
+- **Read-Along:** play the audiobook from the page you're on, with Lore's player beside the page in the
+  audiobook's colors, or in dark mode. Speed, sleep timer, chapters and bookmarks are a tap away.
+- **Follow:** pages turn with the narration, and you can always go back to where it's reading.
+- **Sentence by sentence:** with a map from Quartz Calibrator (a free desktop app that lines up the book
+  with its audiobook on your own computer), the sentence being read is highlighted and pages turn on
+  the word. Long-press any word to listen from there.
+- Both apps need to be signed with the same key to talk to each other.
+
 ## Stats and goals
 
 - Reading time for today, this week and this year, plus streaks and a calendar of reading days.
