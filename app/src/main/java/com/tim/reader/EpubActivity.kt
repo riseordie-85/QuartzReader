@@ -13,7 +13,10 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.os.SystemClock
 import android.view.animation.PathInterpolator
+import com.tim.reader.link.LinkChapter
+import kotlinx.coroutines.isActive
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.SideEffect
@@ -143,6 +146,14 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     /** A start sent to Lore that hasn't been answered yet, sent again if the reader was left first. */
     private var pendingStart: Pair<String, Long>? = null
 
+    /** Follow: while Lore plays, the page keeps up with it, until the reader turns away on their own. */
+    private var following by mutableStateOf(true)
+    /** This book's chapters as the link sees them, loaded when reading along starts. */
+    private var myChapters: List<LinkChapter> = emptyList()
+    /** Until when a page change is Follow's own (or the page settling after a resize), not the reader's. */
+    private var ownMoveUntil = 0L
+    private var lastTotal: Double? = null
+
     /**
      * Finds this book's audiobook in Quartz Lore. A clear match links on its own and a doubtful
      * one asks first. When Lore has been listened to since this book was last read, it offers
@@ -267,8 +278,78 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         playerDark = DeviceSettings.playerDark
         linkOffer = null
         controls = false
+        OpenEpub.bookId?.let { myChapters = EpubChapters.load(this, it) }
+        following = true
         readingAlong = true
         startFromPage(carryOn = true)
+    }
+
+    // ---- Follow ------------------------------------------------------------------------------
+
+    /** Where Lore is, as a share of this book. */
+    private fun listenedProgression(): Double? {
+        val other = loreBook ?: return null
+        val player = lorePlayer ?: return null
+        if (player.bookId != other.id || other.length <= 0.0) return null
+        return QuartzLink.translate(other.chapters, other.length, player.position.toDouble(), myChapters, 1.0)
+    }
+
+    /** How much of the current chapter file one screen shows, from the page's own layout. */
+    private suspend fun pageSpan(nav: EpubNavigatorFragment): Double? {
+        val script = "(function(){var s=document.scrollingElement;" +
+            "return s.scrollWidth>window.innerWidth+1?window.innerWidth/s.scrollWidth:window.innerHeight/Math.max(s.scrollHeight,1);})()"
+        return nav.evaluateJavascript(script)?.trim('"')?.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 }
+    }
+
+    /** Turns the page Follow's way, so it isn't taken for the reader turning away. */
+    private fun ownMove(action: () -> Unit) {
+        ownMoveUntil = SystemClock.uptimeMillis() + 1_500
+        action()
+    }
+
+    /**
+     * Keeps the page on what Lore is reading: the next page as the narration reaches it, or
+     * straight there after a jump. With [now], goes there whatever the page, for "Follow along".
+     */
+    private suspend fun keepUp(now: Boolean = false) {
+        val nav = navigatorOrNull() ?: return
+        val publication = opened ?: return
+        val target = listenedProgression() ?: return
+        val goal = publication.locateProgression(target) ?: return
+        val here = nav.currentLocator.value
+        if (now) {
+            ownMove { nav.go(goal) }
+            return
+        }
+        if (!goal.href.isEquivalent(here.href)) {
+            ownMove { nav.go(goal, animatedTurns) }
+            return
+        }
+        val start = here.locations.progression ?: return
+        val at = goal.locations.progression ?: return
+        val span = pageSpan(nav) ?: return
+        when {
+            // Rewound or skipped back.
+            at < start - span * 0.02 -> ownMove { nav.go(goal) }
+            // Just past this page: the next one, as a normal page turn, or a screen further when scrolling.
+            at >= start + span && at < start + span * 2 -> ownMove {
+                if (nav.overflow.value.scroll) scrollOneScreen(nav, isForward = true) else nav.goForward(animatedTurns)
+            }
+            // Further ahead, after a skip or a chapter jump.
+            at >= start + span * 2 -> ownMove { nav.go(goal) }
+        }
+    }
+
+    /** "Follow along": back to where Lore is, and keeping up again. */
+    private fun followAgain() {
+        following = true
+        lifecycleScope.launch { keepUp(now = true) }
+    }
+
+    /** "Listen from here": Lore moves to this page, and the page keeps up from there. */
+    private fun listenFromHere() {
+        following = true
+        startFromPage()
     }
 
     /**
@@ -321,6 +402,8 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         cardRect = target
         val density = resources.displayMetrics.density
         cardSizeDp = target?.let { IntSize((it.width() / density).toInt(), (it.height() / density).toInt()) }
+        // The page settles into its new size; that isn't the reader turning away.
+        ownMoveUntil = SystemClock.uptimeMillis() + 1_500
         // Compose reports the card while it lays itself out; the page follows just after.
         container.post { movePage(container, frame, from, to, target != null) }
     }
@@ -482,6 +565,9 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
                                 onCard = ::placeCard,
                                 onBookmark = ::bookmarkInLore,
                                 onBackToBook = ::startFromPage,
+                                following = following,
+                                onFollow = ::followAgain,
+                                onListenHere = ::listenFromHere,
                             )
                         } else {
                             SideEffect { placeCard(null) }
@@ -525,6 +611,26 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
             },
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
+
+        // Follow: every moment Lore is playing, the page catches up with it.
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(600)
+                val player = lorePlayer
+                if (readingAlong && following && player != null && player.playing && linkOffer == null) keepUp()
+            }
+        }
+        // The reader turning pages, searching or jumping on their own stops Follow until they ask again.
+        lifecycleScope.launch {
+            navigator.currentLocator.collect { locator ->
+                val total = locator.locations.totalProgression ?: return@collect
+                val before = lastTotal
+                lastTotal = total
+                if (!readingAlong || !following || before == null) return@collect
+                val ours = SystemClock.uptimeMillis() < ownMoveUntil
+                if (!ours && kotlin.math.abs(total - before) > 0.0005) following = false
+            }
+        }
 
         val bookId = OpenEpub.bookId
         if (book != null) checkLore(book, publication)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -188,6 +189,12 @@ fun ReadAlongPlayer(
     onBookmark: () -> Unit,
     /** Lore has moved on to another book: brings this one back, from the page being read. */
     onBackToBook: () -> Unit,
+    /** Whether the page is keeping up with the narration. */
+    following: Boolean,
+    /** Back to where Lore is reading, and keeping up again. */
+    onFollow: () -> Unit,
+    /** Has Lore read from the page on screen. */
+    onListenHere: () -> Unit,
 ) {
     val look = remember(colors, dark) { playerLook(colors, dark != PlayerDark.Off) }
     val elsewhere = player.connected && player.bookId != null && player.bookId != loreBookId
@@ -216,6 +223,20 @@ fun ReadAlongPlayer(
                 .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)),
         ) {
             val card = Modifier.onGloballyPositioned { onCard(it.boundsInRoot().roundToIntRect()) }
+            // Turned away from the narration: back to it, or have it read from here.
+            val followChoices: @Composable BoxScope.() -> Unit = {
+                if (!following && !elsewhere && player.connected) {
+                    Row(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PillChoice("Follow along", look, selected = true, onClick = onFollow)
+                        PillChoice("Listen from here", look, selected = false, onClick = onListenHere)
+                    }
+                }
+            }
             when (place) {
                 PlayerPlace.Top, PlayerPlace.Bottom -> Column(Modifier.fillMaxSize()) {
                     val row: @Composable () -> Unit = {
@@ -229,12 +250,13 @@ fun ReadAlongPlayer(
                         )
                     }
                     if (place == PlayerPlace.Top) row()
-                    Spacer(
+                    Box(
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(start = GAP, end = GAP, top = if (place == PlayerPlace.Top) 0.dp else GAP, bottom = if (place == PlayerPlace.Top) GAP else 0.dp)
                             .then(card),
+                        content = followChoices,
                     )
                     if (place == PlayerPlace.Bottom) row()
                 }
@@ -249,13 +271,14 @@ fun ReadAlongPlayer(
                         )
                     }
                     if (place == PlayerPlace.Left) column()
-                    Spacer(
+                    Box(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .padding(vertical = GAP)
                             .padding(start = if (place == PlayerPlace.Left) 0.dp else GAP, end = if (place == PlayerPlace.Left) GAP else 0.dp)
                             .then(card),
+                        content = followChoices,
                     )
                     if (place == PlayerPlace.Right) column()
                 }
