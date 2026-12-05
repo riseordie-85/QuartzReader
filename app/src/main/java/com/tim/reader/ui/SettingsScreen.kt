@@ -55,6 +55,8 @@ import com.tim.reader.data.LibraryRepository
 import com.tim.reader.data.LibraryState
 import com.tim.reader.data.ViewMode
 import com.tim.reader.library.DeviceSettings
+import com.tim.reader.library.PlayerDark
+import com.tim.reader.library.PlayerPlace
 import com.tim.reader.library.LibraryFolder
 import com.tim.reader.library.LibraryOrganizer
 import com.tim.reader.theme.BookFonts
@@ -226,6 +228,26 @@ private fun ReadingTab(onStats: () -> Unit, onGoals: () -> Unit) {
             "On a tablet or an unfolded phone, shows the shelf on one side and the book's cover and details on the other.",
             DeviceSettings.splitView,
         ) { DeviceSettings.updateSplitView(it) }
+    }
+    SettingsCard("Read-Along", "For books you also have as an audiobook in Quartz Lore. Its player sits beside the page while you read along.") {
+        SettingsHint("Player on a phone")
+        PlaceChoices(listOf(PlayerPlace.Top, PlayerPlace.Bottom), DeviceSettings.playerOnPhone, DeviceSettings::updatePlayerOnPhone)
+        SettingsHint("Player on a tablet or an unfolded phone")
+        PlaceChoices(PlayerPlace.entries, DeviceSettings.playerOnWide, DeviceSettings::updatePlayerOnWide)
+        SettingsHint("Starts out")
+        PlayerDark.entries.forEach { dark ->
+            SettingsButton(dark.label, primary = DeviceSettings.playerDark == dark) { DeviceSettings.updatePlayerDark(dark) }
+        }
+    }
+}
+
+/** One button per place, with the chosen one filled. */
+@Composable
+private fun PlaceChoices(places: List<PlayerPlace>, selected: PlayerPlace, onSelect: (PlayerPlace) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        places.forEach { place ->
+            SettingsButton(place.label, Modifier.weight(1f), primary = selected == place) { onSelect(place) }
+        }
     }
 }
 

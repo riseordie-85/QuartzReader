@@ -139,6 +139,10 @@ fun EpubControls(
     onPageColor: (Int) -> Unit,
     onPagePadding: (outerMargin: Int, verticalMargin: Int, cameraGap: Int, cameraEdge: CameraEdge) -> Unit,
     onSync: (() -> Unit)? = null,
+    /** Read-Along's button for the bottom of the controls, when this book has its audiobook in Lore. */
+    readAlong: (@Composable () -> Unit)? = null,
+    /** All dark while reading along: the page goes dark for now, without changing its settings. */
+    darkPage: Boolean = false,
 ) {
     val context = LocalContext.current
     val repository = remember { LibraryRepository.get(context) }
@@ -148,7 +152,8 @@ fun EpubControls(
 
     var testPrefs by remember { mutableStateOf(ReaderPrefs()) }
     var testDirection by remember { mutableStateOf(ReadDirection.LeftToRight) }
-    val look = liveBook?.let { library.readerLook(it) } ?: resolveLook(testPrefs)
+    val chosenLook = liveBook?.let { library.readerLook(it) } ?: resolveLook(testPrefs)
+    val look = if (darkPage) chosenLook.copy(pageBackground = 0xFF000000, textColor = 0xFFD6D6D6) else chosenLook
     val direction = liveBook?.direction ?: testDirection
     var sheet by remember { mutableStateOf<ReaderSheet?>(null) }
     var draft by remember { mutableStateOf<NoteDraft?>(null) }
@@ -386,6 +391,7 @@ fun EpubControls(
         onShare = { startShare(null) },
         onSeek = ::goToPosition,
         onSync = onSync,
+        readAlong = readAlong,
     ) { open ->
         when (open) {
             ReaderSheet.Settings -> QuickSettings(

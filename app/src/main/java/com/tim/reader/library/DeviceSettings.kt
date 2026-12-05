@@ -23,6 +23,21 @@ enum class CameraEdge(val label: String) {
     Bottom("Bottom"),
 }
 
+/** Where Read-Along puts Quartz Lore's player around the page. */
+enum class PlayerPlace(val label: String) {
+    Top("Top"),
+    Bottom("Bottom"),
+    Left("Left"),
+    Right("Right"),
+}
+
+/** How Read-Along starts out: in the audiobook's colors, with a black player, or all dark. */
+enum class PlayerDark(val label: String) {
+    Off("In the audiobook's colors"),
+    Player("Black player"),
+    Full("Black player and dark page"),
+}
+
 /** Settings for this device only, which are not synced between devices. */
 object DeviceSettings {
     private const val KEY_SPLIT_VIEW = "split_view"
@@ -46,6 +61,9 @@ object DeviceSettings {
     private const val KEY_HOME_SECTIONS = "home_sections"
     private const val KEY_CHART_SUNDAY = "chart_week_sunday"
     private const val KEY_BOOK_POPUP = "book_popup"
+    private const val KEY_PLAYER_PHONE = "player_place_phone"
+    private const val KEY_PLAYER_WIDE = "player_place_wide"
+    private const val KEY_PLAYER_DARK = "player_dark"
     private const val PREFIX_BOOKS_PER_ROW = "books_per_row:"
     private const val PREFIX_CAMERA_GAP = "camera_gap:"
     private const val PREFIX_CAMERA_EDGE = "camera_edge:"
@@ -64,6 +82,17 @@ object DeviceSettings {
         private set
 
     var twoPage by mutableStateOf(TwoPageMode.Auto)
+        private set
+
+    /** Read-Along's player on a phone held upright or sideways: top or bottom. */
+    var playerOnPhone by mutableStateOf(PlayerPlace.Bottom)
+        private set
+
+    /** Read-Along's player on a tablet or an unfolded phone, where it can also go down a side. */
+    var playerOnWide by mutableStateOf(PlayerPlace.Right)
+        private set
+
+    var playerDark by mutableStateOf(PlayerDark.Off)
         private set
 
     var keepScreenOn by mutableStateOf(true)
@@ -184,6 +213,10 @@ object DeviceSettings {
             ?: UUID.randomUUID().toString().also { id -> saved.edit { putString(KEY_DEVICE_ID, id) } }
         splitView = saved.getBoolean(KEY_SPLIT_VIEW, true)
         bookPopup = saved.getBoolean(KEY_BOOK_POPUP, true)
+        playerOnPhone = PlayerPlace.entries.firstOrNull { it.name == saved.getString(KEY_PLAYER_PHONE, null) }
+            ?.takeIf { it == PlayerPlace.Top || it == PlayerPlace.Bottom } ?: PlayerPlace.Bottom
+        playerOnWide = PlayerPlace.entries.firstOrNull { it.name == saved.getString(KEY_PLAYER_WIDE, null) } ?: PlayerPlace.Right
+        playerDark = PlayerDark.entries.firstOrNull { it.name == saved.getString(KEY_PLAYER_DARK, null) } ?: PlayerDark.Off
         twoPage = TwoPageMode.entries.firstOrNull { it.name == saved.getString(KEY_TWO_PAGE, null) } ?: TwoPageMode.Auto
         keepScreenOn = saved.getBoolean(KEY_KEEP_SCREEN_ON, true)
         showTimeLeft = saved.getBoolean(KEY_SHOW_TIME_LEFT, false)
@@ -281,6 +314,22 @@ object DeviceSettings {
     fun updateChartStartsSunday(sunday: Boolean) {
         chartStartsSunday = sunday
         preferences?.edit { putBoolean(KEY_CHART_SUNDAY, sunday) }
+    }
+
+    fun updatePlayerOnPhone(place: PlayerPlace) {
+        if (place != PlayerPlace.Top && place != PlayerPlace.Bottom) return
+        playerOnPhone = place
+        preferences?.edit { putString(KEY_PLAYER_PHONE, place.name) }
+    }
+
+    fun updatePlayerOnWide(place: PlayerPlace) {
+        playerOnWide = place
+        preferences?.edit { putString(KEY_PLAYER_WIDE, place.name) }
+    }
+
+    fun updatePlayerDark(dark: PlayerDark) {
+        playerDark = dark
+        preferences?.edit { putString(KEY_PLAYER_DARK, dark.name) }
     }
 
     fun updateBookPopup(enabled: Boolean) {

@@ -10,6 +10,8 @@
     <!-- The link with the other Quartz app. Its provider answers only apps signed with the same key. -->
     <queries>
         <provider android:authorities="com.timcordova.quartzlore.link" />
+        <!-- Read-Along: Quartz Lore's player. -->
+        <package android:name="com.timcordova.quartzlore" />
     </queries>
 
     <!-- Android's own backup is off: the library folder holds the backup, and a copied device ID would

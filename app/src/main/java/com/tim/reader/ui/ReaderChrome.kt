@@ -77,6 +77,8 @@ fun ReaderChrome(
     onSeek: (Int) -> Unit,
     /** Syncs progress with CrossPoint and KOReader devices, when that's turned on. */
     onSync: (() -> Unit)? = null,
+    /** Read-Along's button, beside the timeline, for a book that has its audiobook in Quartz Lore. */
+    readAlong: (@Composable () -> Unit)? = null,
     sheetContent: @Composable ColumnScope.(ReaderSheet) -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -144,7 +146,14 @@ fun ReaderChrome(
                 sheetContent(sheet)
             } else {
                 Spacer(Modifier.weight(1f))
-                if (pageCount > 1) ReaderTimeline(page, pageCount, timeLeft, onSeek)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (pageCount > 1) Box(Modifier.weight(1f)) { ReaderTimeline(page, pageCount, timeLeft, onSeek) }
+                    if (readAlong != null) Box(Modifier.blocksTouches()) { readAlong() }
+                }
             }
         }
     }

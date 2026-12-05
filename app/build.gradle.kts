@@ -91,6 +91,8 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-shared:3.4.0")
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.4.0")
     implementation("org.readium.kotlin-toolkit:readium-navigator:3.4.0")
+    // Read-Along: drives Quartz Lore's player from the reader.
+    implementation("androidx.media3:media3-session:1.11.0")
 
     // CBZ, CBR and CB7
     implementation("me.zhanghai.android.libarchive:library:1.1.6")
