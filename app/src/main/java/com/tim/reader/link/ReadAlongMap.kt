@@ -99,43 +99,49 @@ class ReadAlongMap private constructor(
             ReadAlongMap(root.optJSONObject("book")?.optString("title").orEmpty(), chapters, audio, sentences)
         }.getOrNull()
 
+        /** The map, or why there isn't one, in words for the reader. */
+        class Lookup(val map: ReadAlongMap?, val note: String)
+
         /**
          * The map for [book]: a .readalong.json beside it in the library folder (kept in the app
          * too, so it still works if the folder can't be reached), or the copy kept before.
          */
-        suspend fun find(context: Context, book: Book): ReadAlongMap? = withContext(Dispatchers.IO) {
+        suspend fun find(context: Context, book: Book): Lookup = withContext(Dispatchers.IO) {
             val kept = File(context.filesDir, "readalong/${book.id}.json")
-            val beside = runCatching { besideBook(context, book) }.getOrNull()
+            val (beside, note) = runCatching { besideBook(context, book) }
+                .getOrElse { null to "Couldn't look in the book's folder (${it.javaClass.simpleName})" }
             if (beside != null) {
-                parse(beside)?.let { map ->
-                    kept.parentFile?.mkdirs()
-                    val partial = File(kept.path + ".tmp")
-                    partial.writeText(beside)
-                    partial.renameTo(kept)
-                    return@withContext map
-                }
+                val map = parse(beside) ?: return@withContext Lookup(null, "The Read-Along map beside this book couldn't be read")
+                kept.parentFile?.mkdirs()
+                val partial = File(kept.path + ".tmp")
+                partial.writeText(beside)
+                partial.renameTo(kept)
+                return@withContext Lookup(map, "Following sentence by sentence")
             }
-            kept.takeIf { it.exists() }?.let { parse(it.readText()) }
+            kept.takeIf { it.exists() }?.let { parse(it.readText()) }?.let { return@withContext Lookup(it, "Following sentence by sentence") }
+            Lookup(null, note)
         }
 
-        private fun besideBook(context: Context, book: Book): String? {
+        private fun besideBook(context: Context, book: Book): Pair<String?, String> {
             val folder = LibraryFolder.get(context)
-            val tree = folder.treeUri ?: return null
+            val tree = folder.treeUri ?: return null to "No library folder"
             val documentId = DocumentsContract.getDocumentId(Uri.parse(book.documentUri))
-            val parent = documentId.substringBeforeLast('/', "").ifEmpty { return null }
+            val parent = documentId.substringBeforeLast('/', "").ifEmpty { return null to "Couldn't tell which folder this book is in" }
+            val place = parent.substringAfter(':').substringAfterLast('/').ifEmpty { parent }
             val maps = folder.children(tree, parent).filter { !it.isFolder && it.name.endsWith(SUFFIX, ignoreCase = true) }
-            if (maps.isEmpty()) return null
+            if (maps.isEmpty()) return null to "No Read-Along map in this book's folder ($place)"
             fun read(id: String) = context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))
                 ?.use { it.readBytes().decodeToString() }
             // The one named after the book's file, or the one made for this title, or the only one there.
             val base = book.fileName.substringBeforeLast('.')
-            maps.firstOrNull { it.name.equals(base + SUFFIX, ignoreCase = true) }?.let { return read(it.documentId) }
+            maps.firstOrNull { it.name.equals(base + SUFFIX, ignoreCase = true) }?.let { return read(it.documentId) to "" }
             for (candidate in maps) {
                 val text = read(candidate.documentId) ?: continue
                 val title = parse(text)?.title ?: continue
-                if (QuartzLink.mainTitle(title) == QuartzLink.mainTitle(book.title)) return text
+                if (QuartzLink.mainTitle(title) == QuartzLink.mainTitle(book.title)) return text to ""
             }
-            return if (maps.size == 1) read(maps[0].documentId) else null
+            if (maps.size == 1) return read(maps[0].documentId) to ""
+            return null to "None of the Read-Along maps in $place is for this book"
         }
     }
 }

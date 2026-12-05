@@ -335,8 +335,10 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         opened?.let { publication -> lifecycleScope.launch { fileBounds = fileBoundsOf(publication) } }
         OpenEpub.bookId?.let { id -> LibraryRepository.get(this).state.value.book(id) }?.let { book ->
             lifecycleScope.launch {
-                readAlongMap = ReadAlongMap.find(this@EpubActivity, book)
-                if (readAlongMap != null) Toast.makeText(this@EpubActivity, "Following sentence by sentence", Toast.LENGTH_SHORT).show()
+                val lookup = ReadAlongMap.find(this@EpubActivity, book)
+                readAlongMap = lookup.map
+                mapMismatchShown = false
+                Toast.makeText(this@EpubActivity, lookup.note, Toast.LENGTH_LONG).show()
             }
         }
         following = true
@@ -359,6 +361,7 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
     private var lastSeen: Locator? = null
     /** This book's Read-Along map from Quartz Calibrator, when there is one. */
     private var readAlongMap: ReadAlongMap? = null
+    private var mapMismatchShown = false
     private var highlighted = false
 
     /** Where each chapter file starts and ends, as shares of the book. */
@@ -512,7 +515,17 @@ class EpubActivity : AppCompatActivity(), EpubNavigatorFragment.Listener {
         val player = lorePlayer ?: return false
         val other = loreBook ?: return false
         if (player.bookId != other.id) return false
-        val file = map.fileIndex(player.trackName) ?: return false
+        val file = map.fileIndex(player.trackName)
+        if (file == null) {
+            // Say once why the map isn't being used, rather than leave it a mystery.
+            if (!mapMismatchShown && player.connected && player.bookId == other.id) {
+                mapMismatchShown = true
+                val why = if (player.trackName == null) "Update Quartz Lore to follow sentence by sentence"
+                else "The map's audio files don't match \"${player.trackName}\" in Lore"
+                Toast.makeText(this, why, Toast.LENGTH_LONG).show()
+            }
+            return false
+        }
         // A tenth of a second early, so a short first word like "I" is never missed.
         val (sentence, through) = map.at(file, player.trackPosition + 100) ?: return true
         val here = nav.currentLocator.value
