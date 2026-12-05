@@ -45,7 +45,7 @@ and tablets, and part of the Quartz family of apps.
 - **Read-Along:** play the audiobook from the page you're on, with Lore's player beside the page in the
   audiobook's colors, or in dark mode. Speed, sleep timer, chapters and bookmarks are a tap away.
 - **Follow:** pages turn with the narration, and you can always go back to where it's reading.
-- **Sentence by sentence:** with a map from Quartz Calibrator (a free desktop app that lines up the book
+- **Sentence by sentence:** with a map from [Quartz Calibrator](https://quartz.timcordova.com/calibrator/) (a free desktop app that lines up the book
   with its audiobook on your own computer), the sentence being read is highlighted and pages turn on
   the word. Long-press any word to listen from there.
 - Both apps need to be signed with the same key to talk to each other.
